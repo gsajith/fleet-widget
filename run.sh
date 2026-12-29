@@ -40,5 +40,5 @@ pkill -U "$UID" -x FleetWidgetExtension || true
 
 args=()
 [ "${1:-}" = demo ] && args=(--args -demo YES)
-open -g "$installed" ${args[@]+"${args[@]}"}
+scripts/open-app.sh "$installed" ${args[@]+"${args[@]}"}
 echo "Fleet Widget is running in the background. Stop it with: pkill -x FleetWidget"

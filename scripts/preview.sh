@@ -161,12 +161,12 @@ args=()
 [ -z "$snapshot" ] || args+=(-snapshot "$snapshot")
 [ -z "$once" ] || args+=(-once YES)
 if [ -n "$panel" ]; then
-  open -g "$installed" --args -panel YES ${args[@]+"${args[@]}"}
+  scripts/open-app.sh "$installed" --args -panel YES ${args[@]+"${args[@]}"}
   echo "The panel of Fleet Widget $label is open. Escape or a click elsewhere closes it."
   exit 0
 fi
 # The app saves its machines as it starts and asks the widget to reload.
-open -g "$installed" ${args[@]+--args "${args[@]}"}
+scripts/open-app.sh "$installed" ${args[@]+--args "${args[@]}"}
 
 checked=0
 swift scripts/placed.swift --drew "$id" "$stamp" || checked=$?
