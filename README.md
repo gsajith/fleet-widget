@@ -5,8 +5,8 @@ number of open Claude Code and Codex sessions, its installed RAM and the share i
 each machine. It reads the Mac it runs on, and Windows PCs over SSH. A PC shows its RAM so far, not
 its agents or VRAM.
 
-The line under each figure is for the last hour. Nothing records that hour yet, so the line is flat
-outside demo mode.
+The line under each figure is the last hour, a point per minute. It survives a restart of the app.
+Minutes without a reading, such as while the Mac sleeps, leave a gap.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/widget-dark.png">
@@ -15,7 +15,8 @@ outside demo mode.
 
 A background app with no Dock icon and no menu bar item reads the machines every 5 seconds and saves the
 result for the widget, then asks the widget to reload, so its numbers are about 5 seconds old. That
-pace was measured on one Mac in [issue #13](https://github.com/gsajith/fleet-widget/issues/13).
+pace was measured on one Mac in [issue #13](https://github.com/gsajith/fleet-widget/issues/13). If the
+app stops, the widget says after a minute how old its numbers are, and after two it turns grey.
 
 ## Build and run
 

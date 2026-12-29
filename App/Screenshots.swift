@@ -27,33 +27,38 @@ func saveScreenshots(to folder: URL) throws {
     let remoteOffline = machines[2]
     var remote = remoteOffline
     remote.online = true
-    var yesterday = remoteOffline
-    yesterday.lastSeen = .now - 30 * 60 * 60
+    var longAgo = remoteOffline
+    longAgo.lastSeen = .now - 20 * 24 * 60 * 60
     var neverReached = remoteOffline
     neverReached.ram = nil
     neverReached.lastSeen = nil
     var longName = laptop
     longName.name = "Somebody's Extra Long Laptop Name"
-    // What a machine shows outside demo mode.
-    var unrecorded = laptop
-    unrecorded.ram?.history = nil
-    let states: [(name: String, readings: [Reading])] = [
-        ("two-machines", [.machine(laptop), .machine(pc)]),
-        ("one-offline", [.machine(laptop), .machine(offline)]),
-        ("no-history", [.machine(unrecorded)]),
+    // The app started five minutes ago, and on the other machine was off for a while.
+    var started = laptop, restarted = pc
+    started.ram?.history?.removeFirst(55)
+    restarted.ram?.history?.replaceSubrange(20..<32, with: Array(repeating: nil, count: 12))
+    // The app stopped, first a moment ago and then for longer. The numbers are from these times.
+    let old = Age.old(since: .now - 75), lost = Age.lost(since: Date(timeIntervalSince1970: 1_800_000_000))
+    let states: [(name: String, readings: [Reading], age: Age)] = [
+        ("two-machines", [.machine(laptop), .machine(pc)], .fresh),
+        ("short-and-broken-line", [.machine(started), .machine(restarted)], .fresh),
+        ("old", [.machine(laptop), .machine(pc)], old),
+        ("lost", [.machine(laptop), .machine(pc)], lost),
+        ("one-offline", [.machine(laptop), .machine(offline)], .fresh),
         // The clear and tinted appearances of macOS.
-        ("one-color", [.machine(laptop), .machine(offline)]),
-        ("remote-pc", [.machine(remote), .machine(remoteOffline), .machine(yesterday), .machine(neverReached)]),
-        ("long-name", [.machine(longName)]),
-        ("config-problem", [.problem("\"ssh\" in machine 2 is missing.")]),
-        ("messages", [.none, .removed(name: pc.name)]),
+        ("one-color", [.machine(laptop), .machine(offline)], .fresh),
+        ("remote-pc", [.machine(remote), .machine(remoteOffline), .machine(longAgo), .machine(neverReached)], .fresh),
+        ("long-name", [.machine(longName)], .fresh),
+        ("config-problem", [.problem("\"ssh\" in machine 2 is missing.")], .fresh),
+        ("messages", [.none, .removed(name: pc.name)], .fresh),
     ]
-    for (name, readings) in states {
+    for (name, readings, age) in states {
         for scheme in [ColorScheme.light, .dark] {
             let renderer = ImageRenderer(
                 content: HStack(spacing: 16) {
                     ForEach(readings.indices, id: \.self) { index in
-                        FleetView(reading: readings[index])
+                        FleetView(reading: readings[index], age: age)
                             .frame(width: 164, height: 164)
                             .background { StandInGlass() }
                     }

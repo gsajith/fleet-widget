@@ -48,7 +48,10 @@ do {
 
 if UserDefaults.standard.bool(forKey: "demo") || previewStamp != nil {
     // Demo mode shows nothing of the real Mac.
-    save(.demo())
+    // Saved again and again, as real readings are, or the widget would turn grey.
+    Task {
+        repeat { save(.demo()) } while (try? await SystemClock().sleep(for: Collector.sampleInterval)) != nil
+    }
 } else {
     var config = Config()
     var problem: Config.Problem?
@@ -58,10 +61,9 @@ if UserDefaults.standard.bool(forKey: "demo") || previewStamp != nil {
         problem = error
     }
     let collector = Collector(
-        runner: SystemCommandRunner(), clock: SystemClock(), config: config, problem: problem,
-        saved: Snapshot(contentsOf: SnapshotFile.url))
+        runner: SystemCommandRunner(), clock: SystemClock(), config: config, problem: problem)
     Task {
-        await collector.run { save($0) }
+        await collector.run(after: Snapshot(contentsOf: SnapshotFile.url)) { save($0) }
     }
 }
 app.run()

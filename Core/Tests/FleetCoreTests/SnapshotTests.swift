@@ -13,7 +13,7 @@ import Testing
         machines: [
             Machine(
                 name: "Studio Laptop", kind: .laptop, online: true,
-                ram: Memory(used: 7_000_000_001, installed: 17_179_869_184, history: [0.25, 0.41]),
+                ram: Memory(used: 7_000_000_001, installed: 17_179_869_184, history: [0.25, nil, 0.41]),
                 vram: Memory(used: 3_000_000_001, installed: 8_589_934_592), agents: nil)
         ])
     try saved.write(to: url)
@@ -27,33 +27,40 @@ import Testing
     var machine = Machine(
         name: "Studio Laptop", kind: .laptop, online: true,
         ram: Memory(used: 42_600_000_000, installed: 68_719_476_736), agents: 3)
-    #expect(machine.sentence == "Studio Laptop, online, RAM 62 percent of 64 gigabytes, 3 agents")
+    #expect(machine.sentence() == "Studio Laptop, online, RAM 62 percent of 64 gigabytes, 3 agents")
     machine.vram = Memory(used: 12_200_000_000, installed: 17_179_869_184)
     #expect(
-        machine.sentence
+        machine.sentence()
             == "Studio Laptop, online, RAM 62 percent of 64 gigabytes, VRAM 71 percent of 16 gigabytes, 3 agents")
     machine.agents = 1
     machine.ram = nil
     machine.vram = nil
-    #expect(machine.sentence == "Studio Laptop, online, 1 agent")
+    #expect(machine.sentence() == "Studio Laptop, online, 1 agent")
     machine.agents = nil
     machine.online = false
-    #expect(machine.sentence == "Studio Laptop, offline, Not reached yet")
+    #expect(machine.sentence() == "Studio Laptop, offline, Not reached yet")
 }
 
 @Test func anOfflineMachineSaysWhenItWasLastSeen() {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = .gmt
-    let locale = Locale(identifier: "en_GB")
-    // 1,800,000,000 is 15 January 2027 at 08:00 in London.
     var machine = Machine(name: "Attic PC", kind: .desktop, online: false, lastSeen: FakeClock.start)
-    func seen(after hours: Double) -> String? {
-        machine.seen(now: FakeClock.start + hours * 3600, calendar: calendar, locale: locale)
-    }
-    #expect(seen(after: 3) == "Last seen 08:00")
-    #expect(seen(after: 16) == "Last seen 15 Jan")
+    let day: TimeInterval = 24 * 60 * 60
+    #expect(machine.seen(now: FakeClock.start + 5 * day) == "Last seen \(Age.time(FakeClock.start))")
+    #expect(machine.seen(now: FakeClock.start + 7 * day)?.contains("2027") == true)
+    // The app stopped too, and the PC had been away for longer.
+    #expect(machine.sentence(.lost(since: .now)).hasPrefix("Attic PC, offline, Last seen "))
     machine.online = true
-    #expect(seen(after: 3) == nil)
+    #expect(machine.seen() == nil)
+}
+
+@Test func aLostMachineIsNotSpokenAsOnline() {
+    let machine = Machine(
+        name: "Studio Laptop", kind: .laptop, online: true,
+        ram: Memory(used: 42_600_000_000, installed: 68_719_476_736), agents: 3)
+    let time = FakeClock.start
+    let old = machine.sentence(.old(since: time)), lost = machine.sentence(.lost(since: time))
+    #expect(old.hasPrefix("Studio Laptop, online, updated "))
+    #expect(lost.hasPrefix("Studio Laptop, last seen "))
+    #expect(lost.hasSuffix(", RAM 62 percent of 64 gigabytes, 3 agents"))
 }
 
 @Test func theSizesLineNamesTheInstalledMemory() {

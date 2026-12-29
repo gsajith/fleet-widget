@@ -47,8 +47,8 @@ private let config = try! Config(json: Data(#"{"machines": [{"name": "Attic PC",
 /// The snapshots by the second they were taken.
 private func run(_ pc: PCRunner, saved: Snapshot? = nil) async -> [TimeInterval: Snapshot] {
     var result: [TimeInterval: Snapshot] = [:]
-    await Collector(runner: pc, clock: pc.clock, config: config, saved: saved)
-        .run { result[$0.takenAt.timeIntervalSince(FakeClock.start)] = $0 }
+    await Collector(runner: pc, clock: pc.clock, config: config)
+        .run(after: saved) { result[$0.takenAt.timeIntervalSince(FakeClock.start)] = $0 }
     return result
 }
 
@@ -61,7 +61,7 @@ private func run(_ pc: PCRunner, saved: Snapshot? = nil) async -> [TimeInterval:
     #expect(machine.kind == .desktop)
     #expect(machine.online)
     // 32 GB installed and 4 GB free. What the hardware reserves counts as used.
-    #expect(machine.ram == Memory(used: 28 * 1_073_741_824, installed: 32 * 1_073_741_824))
+    #expect(machine.ram == Memory(used: 28 * 1_073_741_824, installed: 32 * 1_073_741_824, history: [0.875]))
     #expect(machine.ram?.percent == 88)
     #expect(machine.agents == nil)
     #expect(machine.vram == nil)
@@ -88,7 +88,7 @@ func aGarbledLineIsNoSample(line: String) async {
 
 @Test func aPCThatDoesNotReportItsInstalledMemoryShowsTheUsableMemory() async {
     let snapshots = await run(PCRunner(clock: FakeClock(until: 5), line: "ram 4194304 16777216 0") { _ in true })
-    #expect(snapshots[5]?.machines[1].ram == Memory(used: 12 * 1_073_741_824, installed: 16 * 1_073_741_824))
+    #expect(snapshots[5]?.machines[1].ram == Memory(used: 12 * 1_073_741_824, installed: 16 * 1_073_741_824, history: [0.75]))
 }
 
 @Test func thePCIsReadOverOneConnectionThatLasts() async {
@@ -137,6 +137,16 @@ func aGarbledLineIsNoSample(line: String) async {
     #expect(second[100]?.machines[1].lastSeen == FakeClock.start + 20)
     #expect(second[100]?.machines[1].ram?.installedGB == 32)
     #expect(second[100]?.machines[1].online == false)
+}
+
+@Test func anOfflinePCsLineStopsAtItsLastSampleAndLeavesTheMinutesAwayEmpty() async {
+    let first = await run(PCRunner(clock: FakeClock(until: 175)) { $0 <= 65 })
+    #expect(first[175]?.machines[1].ram?.history == [0.875, 0.875])
+    // The app restarts, and the PC answers again in the fourth minute.
+    let clock = FakeClock(until: 185)
+    clock.advance(by: 180)
+    let second = await run(PCRunner(clock: clock) { _ in true }, saved: first[175])
+    #expect(second[185]?.machines[1].ram?.history == [0.875, 0.875, nil, 0.875])
 }
 
 @Test func sshAsksNothingAndGetsTheProbeOnItsInput() async throws {
