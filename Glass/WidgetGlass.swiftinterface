@@ -1,0 +1,22 @@
+// swift-interface-format-version: 1.0
+// swift-module-flags: -enable-library-evolution -swift-version 6 -module-name WidgetGlass -module-abi-name WidgetKit
+
+// WidgetKit can put a widget on the system's glass, but Apple's SDK leaves that call out. This
+// declares it by hand. The ABI name above makes the linker look for it in WidgetKit itself.
+
+import Swift
+import SwiftUI
+import WidgetKit
+@available(macOS 26.0, *)
+public enum WidgetBackgroundStyle : Swift::Int, Swift::Sendable {
+  case opaque
+  case transparent
+  case blur
+  public init?(rawValue: Swift::Int)
+  public typealias RawValue = Swift::Int
+  public var rawValue: Swift::Int { get }
+}
+@available(macOS 26.0, *)
+extension SwiftUI::WidgetConfiguration {
+  @_Concurrency::MainActor @preconcurrency public func preferredBackgroundStyle(_ style: WidgetGlass::WidgetBackgroundStyle) -> some SwiftUI::WidgetConfiguration
+}

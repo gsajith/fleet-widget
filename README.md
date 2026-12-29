@@ -37,3 +37,7 @@ under Settings, Accounts.
 | `App` | The background app: runs the core and saves the snapshot |
 | `Widget` | The widget extension: reads the snapshot |
 | `Shared` | The view and the snapshot's location, used by both |
+| `Glass` | A hand-written declaration of the WidgetKit call for the glass background |
+
+The glass background uses a WidgetKit call that Apple does not document, so a macOS update can remove
+it. The widget checks for the call when it starts, and falls back to the plain opaque background.
