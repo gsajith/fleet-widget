@@ -30,21 +30,21 @@ struct ThisMac {
         return text?.isEmpty == false ? text : nil
     }
 
-    /// Activity Monitor's Memory Used over physical memory. Memory Used is app memory (anonymous
-    /// pages that cannot be purged) plus wired memory plus what the compressor occupies.
+    /// Activity Monitor's Memory Used over physical memory: everything that is neither free nor
+    /// cached files. Its App Memory, Wired and Compressed add up to about 1 GB less, because they
+    /// leave out what the hardware reserves.
     private func usedMemory(vmStat: String?, physicalMemory: String?) -> Double? {
         guard let vmStat,
             let physical = trimmed(physicalMemory).flatMap(Double.init), physical > 0,
             let pageSize = vmStat.firstMatch(of: /page size of (\d+) bytes/).flatMap({ Double($0.1) }),
-            let anonymous = pages("Anonymous pages", in: vmStat),
-            let purgeable = pages("Pages purgeable", in: vmStat),
-            let wired = pages("Pages wired down", in: vmStat),
-            let compressor = pages("Pages occupied by compressor", in: vmStat)
+            let free = pages("Pages free", in: vmStat),
+            let fileBacked = pages("File-backed pages", in: vmStat),
+            let purgeable = pages("Pages purgeable", in: vmStat)
         else { return nil }
-        return (anonymous - purgeable + wired + compressor) * pageSize / physical
+        return 1 - (free + fileBacked + purgeable) * pageSize / physical
     }
 
-    /// The count on a line such as "Pages wired down:      320940."
+    /// The count on a line such as "Pages free:      17520."
     private func pages(_ label: String, in vmStat: String) -> Double? {
         vmStat.split(separator: "\n")
             .first { $0.hasPrefix(label + ":") }

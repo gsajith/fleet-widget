@@ -4,20 +4,21 @@ import Testing
 @testable import FleetCore
 
 /// A made-up Mac with 16 GB, or 1,048,576 pages of 16 KB.
-/// Used: 300,000 anonymous - 20,000 purgeable + 100,000 wired + 40,000 compressed = 420,000 pages.
+/// Used, as Activity Monitor has it: everything but 100,000 free, 300,000 file-backed and 20,000
+/// purgeable pages. That leaves 628,576 pages, or 59.9%.
 private let healthy = [
     "scutil": "Studio Laptop\n",
     "sysctl": "17179869184\n",
     "vm_stat": """
         Mach Virtual Memory Statistics: (page size of 16384 bytes)
-        Pages free:                               20000.
-        Pages active:                            300000.
-        Pages inactive:                          290000.
-        Pages wired down:                        100000.
+        Pages free:                              100000.
+        Pages active:                            400000.
+        Pages inactive:                          380000.
+        Pages wired down:                        120000.
         Pages purgeable:                          20000.
         "Translation faults":                1192661704.
-        File-backed pages:                       290000.
-        Anonymous pages:                         300000.
+        File-backed pages:                       300000.
+        Anonymous pages:                         480000.
         Pages stored in compressor:               90000.
         Pages occupied by compressor:             40000.
         """,
@@ -39,7 +40,7 @@ private func firstSnapshot(_ answers: [String: String]) async throws -> Snapshot
     #expect(mac.name == "Studio Laptop")
     #expect(mac.kind == .laptop)
     #expect(mac.online)
-    #expect(try abs(#require(mac.ram) - 0.4005) < 0.0001)
+    #expect(try abs(#require(mac.ram) - 0.5995) < 0.0001)
 }
 
 @Test func countsEachOpenSessionOnceAndLeavesOutAgentsStartedByAgents() async throws {
