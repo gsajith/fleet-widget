@@ -239,7 +239,7 @@ func theAdapterWithTheMostMemoryCounts(line: String) async {
 }
 
 /// The third is a GPU that shares the RAM and calls 128 MB of it its own.
-@Test(arguments: ["vram", "vram ", "vram 1000 134217728", "vram 0 0", "vram 5", "vram x y", "vram 1 2 3", "vram -1 17179869184"])
+@Test(arguments: ["vram", "vram ", "vram 1000 134217728", "vram 0 0", "vram 5", "vram x y", "vram 1 2 3", "vram -1 17179869184", "vram 5 \u{0665}"])
 func withoutGPUMemoryTheFigureIsAbsentAndRAMStays(line: String) async throws {
     let before = await run(PCRunner(clock: FakeClock(), line: gpu) { _ in true })[0]
     var saved = try #require(before)

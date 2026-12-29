@@ -112,10 +112,13 @@ struct RemotePC {
     /// The one with the most memory counts. A GPU that shares the RAM reports a small part of it as its
     /// own, so under half a GB is none.
     private static func gpuMemory(_ line: String) -> Memory? {
-        guard line.wholeMatch(of: /vram( \d{1,15} \d{1,15})+\s*/) != nil else { return nil }
-        let bytes = line.split(separator: " ").dropFirst().compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-        return stride(from: 0, to: bytes.count, by: 2)
-            .compactMap { Memory(used: min(bytes[$0], bytes[$0 + 1]), installed: bytes[$0 + 1]) }
+        // Not \d, which also matches digits of other scripts that Int cannot read.
+        guard line.wholeMatch(of: /vram( [0-9]{1,15} [0-9]{1,15})+\s*/) != nil else { return nil }
+        return line.matches(of: /\ ([0-9]+) ([0-9]+)/)
+            .compactMap { pair in
+                guard let used = Int(pair.1), let total = Int(pair.2) else { return nil }
+                return Memory(used: min(used, total), installed: total)
+            }
             .filter { $0.installedGB > 0 }
             .max { $0.installed < $1.installed }
     }
