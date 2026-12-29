@@ -1,7 +1,6 @@
 #!/bin/bash
 # Lists what this worktree left on the Mac: apps and widget extensions registered from it, preview
-# copies installed from it, the data of its preview and live copies, processes of its builds, and the
-# built apps in build/, which macOS registers again while they are on disk.
+# copies installed from it, the data of its preview and live copies, and processes of its builds.
 # Usage: scripts/cleanup.sh [--remove]
 #        scripts/cleanup.sh --stale [--remove]
 # --stale is for worktrees that are gone: it lists registrations, from anywhere, whose build is no
@@ -119,10 +118,8 @@ scan() {
     groups+=("$(group_of "$app")")
     stamp=$(stamp_of "$app")
     [ -z "$stamp" ] || stamps+="$id:$stamp "
-    [[ $app == *[$'\n\t']* ]] || printf 'bundle\t%s\n' "$app"
   done < <([ ! -d "$root/build" ] || find "$root/build" -type d -name '*.app' -prune -print0)
   # preview.sh notes each stamp it builds, so a copy is still known after its build folder changed.
-  # --remove notes the name of each copy it takes apart here too.
   for path in "$root/build/"*.stamps; do
     name=${path##*/}
     # Its data may still be there after `preview --remove` took the app and the build folder.
@@ -197,25 +194,13 @@ found=$(scan) || { echo "Cannot read what is registered with macOS." >&2; exit 2
 found=$(sort -u <<< "$found")
 
 if [ "${1:-}" = --remove ]; then
-  # Processes first, then installed copies and data. Registrations and built apps go last, and stay
-  # while data is left: some copies are known only by them.
-  data_left=
-  # Note each copy's name, as preview.sh does, so its data is still found once its app is gone.
-  while IFS=$tab read -r kind value; do
-    [[ $kind == registered || $kind == bundle ]] || continue
-    id=$(id_of "$value")
-    [ -n "$id" ] && [ "$id" != "$real_id" ] || continue
-    mkdir -p "$root/build"
-    : >> "$root/build/${id#dev.fleetwidget.}.stamps"
-  done <<< "$found"
-  for wanted in process installed data registered stale bundle; do
+  # Processes first, then registrations, then files.
+  for wanted in process registered stale installed data; do
     while IFS=$tab read -r kind value; do
       [ "$kind" = "$wanted" ] || continue
       case $kind in
         process) kill "${value%% *}" 2> /dev/null || true ;;
-        registered | stale)
-          [ -n "$data_left" ] || "$lsregister" -u "$value" > /dev/null 2>&1 || true
-          ;;
+        registered | stale) "$lsregister" -u "$value" > /dev/null 2>&1 || true ;;
         installed)
           # Open at login outlives the app, as in preview.sh. A copy without the option is stopped.
           for binary in "$value/Contents/MacOS/"*; do
@@ -225,26 +210,14 @@ if [ "${1:-}" = --remove ]; then
           "$lsregister" -u "$value" > /dev/null 2>&1 || true
           rm -rf "$value"
           ;;
-        data)
-          real_path "$value" || rm -rf "$value" 2> /dev/null || true
-          ! holds_data "$value" || data_left=yes
-          ;;
-        bundle)
-          [ -z "$data_left" ] || continue
-          "$lsregister" -u "$value" > /dev/null 2>&1 || true
-          rm -rf "$value"
-          ;;
+        data) real_path "$value" || rm -rf "$value" 2> /dev/null || true ;;
       esac
     done <<< "$found"
     [ "$wanted" != process ] || sleep 1
   done
   before=$found
   found=$(scan) || { echo "Cannot read what is registered with macOS." >&2; exit 2; }
-  # What was refused may be gone from the second look, such as with its registration. So may data
-  # that was written again, with the copy that named it.
-  while IFS=$tab read -r kind value; do
-    [ "$kind" != data ] || ! holds_data "$value" || found+=$'\n'"data$tab$value"
-  done <<< "$before"
+  # What was refused may be gone from the second look, such as with its registration.
   found=$(sort -u <<< "$found"$'\n'"$(grep "^refused$tab" <<< "$before" || true)")
 fi
 
@@ -261,5 +234,9 @@ while IFS=$tab read -r kind value; do
 done <<< "$found"
 if [ "$left" = 0 ]; then
   if [ -n "$stale" ]; then echo "No stale registration is left."; else echo "Nothing of this worktree is left."; fi
+fi
+if [ "${1:-}" = --remove ] && [ -d "$root/build" ] &&
+  [ -n "$(find "$root/build" -type d -name '*.app' -prune -print)" ]; then
+  echo "The built apps in build/ remain, and macOS will register them again. Delete build/ to stop that."
 fi
 exit "$left"

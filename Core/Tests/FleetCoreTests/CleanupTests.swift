@@ -116,8 +116,9 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
 
     let removed = try mac.cleanUp("--remove")
     #expect(removed.status == 0, "\(removed.said)")
-    // macOS would register a built app again while it is on disk.
-    for gone in [installed, live, preview, widget, built] { #expect(!mac.has(gone)) }
+    for gone in [installed, live, preview, widget] { #expect(!mac.has(gone)) }
+    // The built app stays, and macOS would register it again.
+    #expect(mac.has(built) && removed.said.contains("will register them again"))
     running.waitUntilExit()
     #expect(running.terminationReason == .uncaughtSignal)
 
@@ -288,51 +289,4 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     let removed = try mac.cleanUp("--remove")
     #expect(removed.status == 0, "\(removed.said)")
     #expect(!mac.has(container))
-}
-
-@Test(arguments: [true, false])
-func dataWrittenDuringTheCleanUpIsReported(hadData: Bool) throws {
-    let mac = try Mac()
-    defer { try? FileManager.default.removeItem(atPath: mac.top) }
-    let built = mac.tree + "/build/live/FleetWidget.app"
-    try mac.app(built, id: "dev.fleetwidget.live9", group: realGroup + ".live9")
-    try mac.register(built, id: "dev.fleetwidget.live9")
-    let live = mac.home + "/Library/Group Containers/" + realGroup + ".live9"
-    if hadData { _ = try mac.container(realGroup + ".live9") }
-    // The copy writes as it is unregistered.
-    let stub = mac.top + "/lsregister"
-    let text = try String(contentsOfFile: stub, encoding: .utf8).replacingOccurrences(
-        of: "if [ \"$1\" = -u ]; then\n",
-        with: "if [ \"$1\" = -u ]; then\n  mkdir -p '\(live)'; echo '{}' > '\(live)/snapshot.json'\n")
-    try text.write(toFile: stub, atomically: false, encoding: .utf8)
-
-    let removed = try mac.cleanUp("--remove")
-    #expect(removed.status == 1, "\(removed.said)")
-    #expect(removed.said.contains("data: "))
-    // Its built app is gone by now, and a later run still knows the copy.
-    let again = try mac.cleanUp()
-    #expect(again.said.contains("data: "), "\(again.said)")
-}
-
-@Test(arguments: [true, false])
-func dataThatWillNotGoIsStillKnownTheNextTime(onDisk: Bool) throws {
-    let mac = try Mac()
-    let locked = mac.home + "/Library/Group Containers/" + realGroup + ".live9/locked"
-    defer {
-        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked)
-        try? FileManager.default.removeItem(atPath: mac.top)
-    }
-    // Only the built app, or only its registration, names this copy.
-    let built = mac.tree + "/build/live/FleetWidget.app"
-    if onDisk { try mac.app(built, id: "dev.fleetwidget.live9", group: realGroup + ".live9") }
-    try mac.register(built, id: "dev.fleetwidget.live9")
-    try mac.write(locked + "/file", "")
-    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked)
-
-    for _ in 1...2 {
-        let removed = try mac.cleanUp("--remove")
-        #expect(removed.status == 1, "\(removed.said)")
-        #expect(removed.said.contains("data: "))
-        #expect(mac.has(built) == onDisk)
-    }
 }
