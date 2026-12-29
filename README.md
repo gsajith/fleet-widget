@@ -10,7 +10,7 @@
 fleet-widget is a macOS widget with one small glass square per machine.
 
 - RAM with the last hour as a line, VRAM on a machine with its own GPU memory, and the number of open coding agent sessions.
-- It reads this Mac and a Windows PC over SSH. Nothing is installed on the PC.
+- It reads this Mac and your Windows PCs over SSH. Nothing is installed on them.
 - Numbers are about 5 seconds old. Click a square for a larger live panel.
 - There is no server, account or telemetry.
 
