@@ -3,6 +3,8 @@
 # app group and the made-up machines, and says "ready" once a placed widget of it shows the new build.
 # While no widget of the copy is placed, it prints how to add one and leaves the check to the next run.
 # `./run.sh preview [suffix] --remove` removes that copy and its data.
+# `./run.sh preview [suffix] --panel` installs the copy and opens its floating panel at the pointer, with
+# no widget needed.
 # The suffix keeps copies apart. Without one, it is the number the branch name starts with, such as the
 # issue number, or none.
 # Exits non-zero when the build fails, a placed widget did not draw, the check cannot run or data is
@@ -11,13 +13,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 usage() {
-  echo "Usage: ./run.sh preview [suffix] [--remove]    a suffix takes letters and digits" >&2
+  echo "Usage: ./run.sh preview [suffix] [--panel | --remove]    a suffix takes letters and digits" >&2
   exit 2
 }
-suffix= remove=
+suffix= remove= panel=
 for argument in "$@"; do
   if [ "$argument" = --remove ]; then
     remove=yes
+  elif [ "$argument" = --panel ]; then
+    panel=yes
   elif [ -z "$suffix" ] && [[ $argument =~ ^[A-Za-z0-9]+$ ]]; then
     # One spelling per copy: the file system ignores case and pkill does not.
     suffix=$(tr '[:upper:]' '[:lower:]' <<<"$argument")
@@ -102,6 +106,11 @@ ditto "$built" "$installed"
 "$lsregister" -u "$built" > /dev/null || true
 # A widget process of the old build may have started again while the app was replaced.
 pkill -U "$UID" -f "^$installed/Contents/PlugIns/" || true
+if [ -n "$panel" ]; then
+  open -g "$installed" --args -panel YES
+  echo "The panel of Fleet Widget $label is open. Escape or a click elsewhere closes it."
+  exit 0
+fi
 # The app saves the made-up machines as it starts and asks the widget to reload.
 open -g "$installed"
 
