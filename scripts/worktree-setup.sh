@@ -8,6 +8,7 @@ set -euo pipefail
 root="${ORCA_ROOT_PATH:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")}"
 
 if [ -f "$root/.env.local" ]; then ln -sfn "$root/.env.local" .env.local; fi
+if [ -f "$root/Local.xcconfig" ]; then ln -sfn "$root/Local.xcconfig" Local.xcconfig; fi
 if [ -d "$root/.vercel" ]; then ln -sfn "$root/.vercel" .vercel; fi
 
 npm ci

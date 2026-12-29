@@ -36,3 +36,32 @@ public struct Machine: Codable, Equatable, Sendable {
     /// Open agent sessions.
     public var agents: Int?
 }
+
+extension Machine {
+    /// RAM as whole percent.
+    public var ramPercent: Int? { ram.map { Int(($0 * 100).rounded()) } }
+
+    /// The card as VoiceOver reads it. A figure that is not on the card is not spoken.
+    public var sentence: String {
+        [
+            name,
+            online ? "online" : "offline",
+            ramPercent.map { "RAM \($0) percent" },
+            agents.map { $0 == 1 ? "1 agent" : "\($0) agents" },
+        ]
+        .compactMap { $0 }
+        .joined(separator: ", ")
+    }
+}
+
+extension Snapshot {
+    /// Made-up machines, for screenshots and the widget gallery.
+    public static func demo(at date: Date = .now) -> Snapshot {
+        Snapshot(
+            takenAt: date,
+            machines: [
+                Machine(name: "Studio Laptop", kind: .laptop, online: true, ram: 0.62, agents: 4),
+                Machine(name: "Attic PC", kind: .desktop, online: true, ram: 0.38, agents: 1),
+            ])
+    }
+}

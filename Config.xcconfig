@@ -1,0 +1,6 @@
+// Local.xcconfig holds what is yours: the signing team. Git ignores it.
+// Copy Local.example.xcconfig to Local.xcconfig and fill it in.
+#include? "Local.xcconfig"
+
+// App and widget share files here. A group that starts with the team needs no registration.
+APP_GROUP = $(DEVELOPMENT_TEAM).dev.fleetwidget.shared

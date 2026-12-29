@@ -1,0 +1,32 @@
+# Fleet Widget
+
+A medium macOS widget that shows how your machines are doing. For now it shows the Mac it runs on:
+its name, whether it is online, RAM in use and the number of open Claude Code and Codex sessions.
+
+A background app with no Dock icon and no menu bar item reads the Mac every 5 seconds and saves the
+result for the widget. macOS limits how often a widget redraws, so the app asks for a reload every
+30 minutes and the numbers on the widget can be that old.
+
+## Build and run
+
+You need macOS 26, Xcode 27 and an "Apple Development" signing certificate, which Xcode creates
+under Settings, Accounts.
+
+1. `cp Local.example.xcconfig Local.xcconfig`, then put your team identifier in it. Git ignores it.
+2. `./run.sh`
+3. Right-click the desktop, choose Edit Widgets, and add Fleet Widget.
+
+`./run.sh demo` shows made-up machines instead. `pkill -x FleetWidget` stops the app.
+
+## Work on it
+
+- `swift test --package-path Core` runs the tests.
+- `build/dd/Build/Products/Release/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots <folder>`
+  draws the demo widget to PNG files, in light and dark.
+
+| Folder | What it holds |
+|---|---|
+| `Core` | A Swift package with no UI: reads the machine and sets the pace |
+| `App` | The background app: runs the core and saves the snapshot |
+| `Widget` | The widget extension: reads the snapshot |
+| `Shared` | The view and the snapshot's location, used by both |
