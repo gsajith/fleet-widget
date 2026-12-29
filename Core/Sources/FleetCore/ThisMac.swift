@@ -1,21 +1,64 @@
+import Darwin
 import Foundation
 
-/// Reads the Mac the app runs on, with commands that only read.
+/// What the app reads of this Mac without a command. Tests pass made-up answers.
+public struct MacFiles: Sendable {
+    /// Free bytes on the startup disk.
+    var freeDisk: @Sendable () -> Int?
+    /// The folder a process works in.
+    var folder: @Sendable (_ pid: Int) -> String?
+    /// Claude Code's own record of the session with this process.
+    var sessionRecord: @Sendable (_ pid: Int) -> Data?
+
+    public static let real = MacFiles(
+        freeDisk: {
+            // What Finder and System Settings call available. It counts files that macOS deletes when it needs the room.
+            let values = try? URL(filePath: "/").resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            return values?.volumeAvailableCapacityForImportantUsage.map(Int.init)
+        },
+        folder: { pid in
+            var info = proc_vnodepathinfo()
+            let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+            guard proc_pidinfo(Int32(pid), PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+            return withUnsafeBytes(of: info.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        },
+        sessionRecord: { try? Data(contentsOf: .homeDirectory.appending(path: ".claude/sessions/\($0).json")) })
+}
+
+/// Reads the Mac the app runs on, with commands and files that it only reads.
 struct ThisMac {
     let runner: any CommandRunner
+    let files: MacFiles
     let agentNames: Set<String>
 
-    func sample() async -> Machine {
+    func sample(at now: Date) async -> Machine {
         async let name = output("/usr/sbin/scutil", "--get", "ComputerName")
         async let physicalMemory = output("/usr/sbin/sysctl", "-n", "hw.memsize")
         async let memory = output("/usr/bin/vm_stat")
         async let processes = output("/bin/ps", "-axo", "pid=,ppid=,comm=")
+        async let boot = output("/usr/sbin/sysctl", "-n", "kern.boottime")
+        let agents = await processes.flatMap { openAgents(inProcessList: $0, names: agentNames) }
         return await Machine(
             name: trimmed(name) ?? "This Mac",
             kind: .laptop,
             online: true,
             ram: usedMemory(vmStat: memory, physicalMemory: physicalMemory),
-            agents: processes.flatMap { openAgents(inProcessList: $0, names: agentNames) })
+            agents: agents?.count,
+            // Finder counts a GB as 1000 MB.
+            diskFreeGB: files.freeDisk().map { $0 / 1_000_000_000 },
+            uptime: uptime(boot, at: now),
+            agentNames: agents?.map(title))
+    }
+
+    private func title(_ agent: AgentProcess) -> String {
+        let record = files.sessionRecord(agent.pid).flatMap { try? JSONDecoder().decode(SessionRecord.self, from: $0) }
+        return agentName(record, folder: files.folder(agent.pid), program: agent.program)
+    }
+
+    /// Seconds since the start in "{ sec = 1797808721, usec = 751181 } Sun Dec 20 ...", which `uptime` counts from too.
+    private func uptime(_ boot: String?, at now: Date) -> Int? {
+        guard let match = boot?.firstMatch(of: /sec = ([0-9]{1,12}),/), let start = Int(match.1) else { return nil }
+        return max(Int(now.timeIntervalSince1970) - start, 0)
     }
 
     /// A failed command gives nil, so one broken read costs one figure and not the sample.

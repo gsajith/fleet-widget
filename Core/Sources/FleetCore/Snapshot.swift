@@ -42,6 +42,16 @@ public struct Machine: Codable, Equatable, Sendable {
     public var agents: Int?
     /// When a remote machine last answered. Nil on this Mac, and on a machine that never did.
     public var lastSeen: Date?
+    /// Free on the system's disk, in whole GB as that system counts them: 1000 MB on a Mac, 1024 on Windows.
+    public var diskFreeGB: Int?
+    /// Seconds since the system started, at the last sample.
+    public var uptime: Int?
+    /// What the agents are called, one for each in the count. Never saved: `CodingKeys` leaves it out.
+    public var agentNames: [String]?
+
+    private enum CodingKeys: CodingKey {
+        case name, kind, online, ram, vram, agents, lastSeen, diskFreeGB, uptime
+    }
 }
 
 /// Used and installed memory in bytes. The card's percentage and size are made from these two.
@@ -115,6 +125,20 @@ extension Machine {
         guard let lastSeen else { return "Not reached yet" }
         let isThisWeek = now.timeIntervalSince(lastSeen) < 6 * 24 * 60 * 60
         return "Last seen \(isThisWeek ? Age.time(lastSeen) : lastSeen.formatted(date: .abbreviated, time: .omitted))"
+    }
+
+    /// Such as "39.7 of 64 GB".
+    public var ramText: String? {
+        ram.map { "\((Double($0.used) / 1_073_741_824).formatted(.number.precision(.fractionLength(1)))) of \($0.installedGB) GB" }
+    }
+
+    public var diskText: String? { diskFreeGB.map { "\($0.formatted()) GB" } }
+
+    /// Such as "6d 4h 12m", down to the minute. A unit of 0 is left out.
+    public var uptimeText: String? {
+        uptime.map {
+            Duration.seconds($0 / 60 * 60).formatted(.units(allowed: [.days, .hours, .minutes], width: .narrow))
+        }
     }
 
     /// The installed sizes, as the card's quiet line. Nil when no memory could be read.

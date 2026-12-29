@@ -11,18 +11,22 @@ struct RemotePC {
     /// Runs on the PC and only reads. It first looks up the process that serves this connection, `sshd` or
     /// from OpenSSH 9.8 on `sshd-session`, and ends when that is gone: Windows does not end a command whose connection was lost.
     /// PowerShell reads its input line by line, so this has to be one line.
-    static let probe = [
-        "$ProgressPreference = 'SilentlyContinue'",
-        "$id = $PID",
-        "do { $p = Get-CimInstance Win32_Process -Filter \"ProcessId=$id\"; $id = $p.ParentProcessId } while ($p -and $p.Name -notin 'sshd.exe', 'sshd-session.exe')",
-        "$installed = [long](Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum",
-        startWsl, readWsl, writeAgents,
-        "$turn = 0",
-        "while ($p -and (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue)) { $os = Get-CimInstance Win32_OperatingSystem; [Console]::Out.WriteLine(\"ram $($os.FreePhysicalMemory) $($os.TotalVisibleMemorySize) $installed\")",
-        vramProbe,
-        "if ($turn++ % 6 -eq 0) { Write-Agents }",
-        "Start-Sleep 5 }",
-    ].joined(separator: "; ")
+    static func probe(agentNames: Set<String>) -> String {
+        [
+            "$ProgressPreference = 'SilentlyContinue'",
+            "$id = $PID",
+            "do { $p = Get-CimInstance Win32_Process -Filter \"ProcessId=$id\"; $id = $p.ParentProcessId } while ($p -and $p.Name -notin 'sshd.exe', 'sshd-session.exe')",
+            "$installed = [long](Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum",
+            "$agents = @('\(agentNames.sorted().map { Data($0.utf8).base64EncodedString() }.joined(separator: " "))' -split ' ' | ForEach-Object { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) })",
+            startWsl, readWsl, addName, writeAgents,
+            "$turn = 0",
+            "while ($p -and (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue)) { $os = Get-CimInstance Win32_OperatingSystem; [Console]::Out.WriteLine(\"ram $($os.FreePhysicalMemory) $($os.TotalVisibleMemorySize) $installed\")",
+            vramProbe,
+            detailsProbe,
+            "if ($turn++ % 6 -eq 0) { Write-Agents }",
+            "Start-Sleep 5 }",
+        ].joined(separator: "; ")
+    }
 
     /// Prints used and total dedicated bytes of each adapter, or "vram" alone without any. The counters know
     /// an adapter only by its LUID, and the DirectX key holds the size for each LUID. `AdapterRAM` of
@@ -34,8 +38,15 @@ struct RemotePC {
         "[Console]::Out.WriteLine(\"vram $vram\")",
     ].joined(separator: "; ")
 
+    /// Prints the free bytes of the disk Windows is on, and the seconds since Windows started.
+    private static let detailsProbe = [
+        "[Console]::Out.WriteLine(\"disk $((Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='$($os.SystemDrive)'\" -ErrorAction SilentlyContinue).FreeSpace)\")",
+        "[Console]::Out.WriteLine(\"up $([long]($os.LocalDateTime - $os.LastBootUpTime).TotalSeconds)\")",
+    ].joined(separator: "; ")
+
     // The functions of the probe that list processes. The PC sends every process and the counting is done
-    // here, so the names to match never leave this Mac.
+    // here. It needs the agents' executable names only to send what those are called and nothing of other processes.
+    // They go in as Base64, whose letters cannot end the quotes around them, so PowerShell never reads them as code.
 
     /// Starts `wsl.exe` with nothing on its input. The one in System32 only starts this one, and a stop
     /// would miss it. Windows names the folders, because a user can change the variables that hold them.
@@ -60,6 +71,19 @@ struct RemotePC {
         $started.output.Result }
         """#
 
+    /// Adds "<list> <process> <name in Base64>" to `$names` for an agent: the name in Claude Code's own record of the
+    /// session, else that of the folder it works in. Without either it adds nothing, and this Mac shows the program.
+    /// Windows has no command that names the folder of another process, so Codex there gets none.
+    /// `$record` is the text of the record.
+    private static let addName = #"""
+        function Add-Name($names, $list, $id, $program, $record, $folder) { try { \#
+        if (-not ($agents | Where-Object { $program -eq $_ -or $program -eq "$_.exe" -or $program -eq $_.Substring(0, [Math]::Min(15, $_.Length)) })) { return }; \#
+        $session = if ($record) { try { $record | ConvertFrom-Json } catch { } }; \#
+        if (-not $folder) { $folder = $session.cwd }; \#
+        $name = if ([string]$session.name -match '\S') { [string]$session.name } else { ([string]$folder -split '[\\/]' | Where-Object { $_ })[-1] }; \#
+        if ($name) { $names.Add("$list $id $([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($name.Substring(0, [Math]::Min(200, $name.Length)))))") } } catch { } }
+        """#
+
     /// Prints "agents", then the processes of Windows and of each running WSL distribution, such as
     /// "agents 4 0 System/90 4 claude.exe|1 0 init/70 1 claude". Prints "agents" alone when a list is missing,
     /// or when the line is so long that the unread output would be dropped, and the memory with it.
@@ -70,27 +94,38 @@ struct RemotePC {
     /// runs, and WSL is not asked. A command also keeps a distribution from stopping: WSL stops an idle one
     /// after 15 seconds. That is why the loop comes here only every sixth time, or 30 seconds.
     ///
+    /// Before that line comes "names", such as "names 0 90 cmVjaXBlLWJveA==,1 70 c2hlZC1jYW0=", with the place of the
+    /// list and the process of each agent. Its reads cannot cost the count: in WSL they come after the
+    /// processes, behind a line with only "@".
+    ///
     /// In WSL the states Z and X mark a process that has ended, which is no session.
     /// Windows gives a used process number out again, so a parent younger than its child is not its parent.
     /// The Claude desktop app is no session, but its file is called claude.exe too.
     private static let writeAgents = #"""
         function Write-Agents { try { \#
-        $all = @(Get-CimInstance Win32_Process); $made = @{}; foreach ($one in $all) { $made[$one.ProcessId] = $one.CreationDate }; \#
+        $all = @(Get-CimInstance Win32_Process); $names = New-Object Collections.Generic.List[string]; $made = @{}; foreach ($one in $all) { $made[$one.ProcessId] = $one.CreationDate }; \#
         $lists = @(($all | ForEach-Object { \#
         $parent = if ($made[$_.ParentProcessId] -gt $_.CreationDate) { 0 } else { $_.ParentProcessId }; \#
         $name = if ($_.ExecutablePath -match '\\AnthropicClaude\\|\\WindowsApps\\Claude_') { 'desktop app' } else { $_.Name -creplace '[^A-Za-z0-9_. -]', '_' }; \#
+        $record = [Environment]::GetFolderPath('UserProfile') + "/.claude/sessions/$($_.ProcessId).json"; \#
+        if ($name -ne 'desktop app') { Add-Name $names 0 $_.ProcessId $_.Name $(if (Test-Path -LiteralPath $record) { Get-Content -Raw -Encoding UTF8 -LiteralPath $record }) }; \#
         "$($_.ProcessId) $parent $name" }) -join '/'); \#
         if ($all.Name -match '^vmmem(WSL)?$') { \#
         $until = (Get-Date).AddSeconds(3); \#
         $running = @((Read-Wsl (Start-Wsl '--list --running --quiet') $until) -replace '\0' -split '[\r\n]+' | Where-Object { $_ }); \#
         if (@($running -notmatch '^[\w.][\w.-]*$').Count) { throw 'name' }; \#
-        $started = @($running | ForEach-Object { Start-Wsl "--distribution $_ --exec sh -c `"cat /proc/[0-9]*/stat 2>/dev/null; echo end`"" }); \#
+        $started = @($running | ForEach-Object { Start-Wsl "--distribution $_ --exec sh -c `"cat /proc/[0-9]*/stat 2>/dev/null; echo; echo @; ls -l /proc/[0-9]*/cwd 2>/dev/null; cd ~/.claude/sessions 2>/dev/null && grep -H . [0-9]*.json 2>/dev/null; echo; echo end`"" }); \#
         $texts = @($started | ForEach-Object { try { Read-Wsl $_ $until } catch { '' } }); \#
         if (@($texts -notmatch 'end\s*$').Count) { throw 'cut off' }; \#
         foreach ($text in $texts) { \#
+        $text, $rest = $text -split '(?m)^@\r?$', 2; $folders = @{}; $records = @{}; $list = $lists.Count; \#
+        foreach ($one in [regex]::Matches($rest, '(?m) /proc/([0-9]+)/cwd -> ([^\r\n]+)')) { $folders[$one.Groups[1].Value] = $one.Groups[2].Value }; \#
+        foreach ($one in [regex]::Matches($rest, '(?m)^([0-9]+)\.json:([^\r\n]+)')) { $records[$one.Groups[1].Value] = $one.Groups[2].Value }; \#
         $lists += ([regex]::Matches($text, '(?m)^([0-9]+) \((.*)\) [^\sZXx] ([0-9]+) ') | ForEach-Object { \#
-        "$($_.Groups[1].Value) $($_.Groups[3].Value) $($_.Groups[2].Value -creplace '[^A-Za-z0-9_. -]', '_')" }) -join '/' } }; \#
+        "$($_.Groups[1].Value) $($_.Groups[3].Value) $($_.Groups[2].Value -creplace '[^A-Za-z0-9_. -]', '_')"; \#
+        Add-Name $names $list $_.Groups[1].Value $_.Groups[2].Value $records[$_.Groups[1].Value] $folders[$_.Groups[1].Value] }) -join '/' } }; \#
         $line = 'agents ' + ($lists -join '|'); if ($line.Length -gt 32000) { throw 'long' }; \#
+        $called = 'names ' + ($names -join ','); if ($called.Length -gt 20000) { $called = 'names' }; [Console]::Out.WriteLine($called); \#
         [Console]::Out.WriteLine($line) } catch { [Console]::Out.WriteLine('agents') } }
         """#
 
@@ -104,6 +139,12 @@ struct RemotePC {
     private var delay = retryDelays.lowerBound
     private var ram: Memory?
     private var agents: Int?
+    /// Each session of the count, with the place of its list. Nil without a count, and after a restart of the app.
+    private var sessions: [(list: Int, agent: AgentProcess)]?
+    /// By place of the list and process.
+    private var names: [String: String] = [:]
+    private var diskFreeGB: Int?
+    private var uptime: Int?
     private var vram: Memory?
     private var lastSeen: Date?
 
@@ -115,17 +156,26 @@ struct RemotePC {
         ram = saved?.ram
         agents = saved?.agents
         vram = saved?.vram
+        diskFreeGB = saved?.diskFreeGB
+        uptime = saved?.uptime
         lastSeen = saved?.lastSeen
     }
 
     mutating func sample(at now: Date) -> Machine {
         if let connection {
             let lines = connection.newLines()
-            if let line = lines.last(where: { $0.hasPrefix("agents") }) { agents = openAgents(line) }
+            if let line = lines.last(where: { $0.hasPrefix("agents") }) {
+                sessions = openAgents(line)
+                agents = sessions?.count
+            }
+            if let line = lines.last(where: { $0.hasPrefix("names") }) { names = Self.names(line) }
             // The PC prints this line with every sample. One that names no adapter removes the figure.
             if let line = lines.last(where: { $0.hasPrefix("vram") }) { vram = Self.gpuMemory(line) }
             if let memory = lines.compactMap(Self.memory).last {
                 ram = memory
+                // Windows counts a GB as 1024 MB.
+                if let bytes = lines.compactMap({ Self.number($0, after: "disk") }).last { diskFreeGB = bytes / 1_073_741_824 }
+                if let seconds = lines.compactMap({ Self.number($0, after: "up") }).last { uptime = seconds }
                 lastSeen = now
                 heard = now
                 delay = Self.retryDelays.lowerBound
@@ -139,12 +189,14 @@ struct RemotePC {
         }
         // The second test covers a clock set back.
         if connection == nil, now >= retryAt || retryAt > now + Self.retryDelays.upperBound {
-            connection = try? runner.start("/usr/bin/ssh", Self.arguments(for: remote.ssh), input: Self.probe)
+            connection = try? runner.start("/usr/bin/ssh", Self.arguments(for: remote.ssh), input: Self.probe(agentNames: agentNames))
             heard = now
         }
         return Machine(
             name: remote.name, kind: .desktop, online: lastSeen.map { isRecent($0, at: now) } ?? false,
-            ram: ram, vram: vram, agents: agents, lastSeen: lastSeen)
+            ram: ram, vram: vram, agents: agents, lastSeen: lastSeen,
+            diskFreeGB: diskFreeGB, uptime: uptime,
+            agentNames: sessions?.map { names["\($0.list) \($0.agent.pid)"] ?? $0.agent.program.replacing(/\.exe$/, with: "") })
     }
 
     private func isRecent(_ date: Date, at now: Date) -> Bool {
@@ -166,15 +218,29 @@ struct RemotePC {
 
     /// The sessions in a line that `writeAgents` describes. Nil when one list is missing or unreadable, so
     /// that the count is left out rather than too low.
-    private func openAgents(_ line: String) -> Int? {
+    private func openAgents(_ line: String) -> [(list: Int, agent: AgentProcess)]? {
         // Windows adds ".exe", and Linux keeps 15 characters of a name. The probe replaces the same characters.
         let names = Set(agentNames.flatMap { [$0, $0 + ".exe", String($0.prefix(15))] }
             .map { $0.replacing(/[^A-Za-z0-9_. -]/, with: "_") })
         let lists = line.dropFirst("agents ".count).split(separator: "|", omittingEmptySubsequences: false)
-        let counts = lists.compactMap {
+        let found = lists.compactMap {
             FleetCore.openAgents(inProcessList: String($0.replacing("/", with: "\n")), names: names)
         }
-        return counts.count == lists.count ? counts.reduce(0, +) : nil
+        guard found.count == lists.count else { return nil }
+        return found.enumerated().flatMap { list, agents in agents.map { (list, $0) } }
+    }
+
+    /// The names in a line that `writeAgents` describes.
+    private static func names(_ line: String) -> [String: String] {
+        let pairs = line.matches(of: /[ ,]([0-9]+ [0-9]+) ([A-Za-z0-9+\/=]+)/).compactMap { match in
+            Data(base64Encoded: String(match.2)).flatMap { oneLine(String(decoding: $0, as: UTF8.self)) }.map { (String(match.1), $0) }
+        }
+        return Dictionary(pairs) { _, last in last }
+    }
+
+    /// The number in a line such as "up 73420".
+    private static func number(_ line: String, after label: String) -> Int? {
+        line.wholeMatch(of: /([a-z]+) ([0-9]{1,18})\s*/).flatMap { $0.1 == label ? Int($0.2) : nil }
     }
 
     /// A line such as "ram 4000000 33000000 34359738368": free and usable KB, then installed bytes.

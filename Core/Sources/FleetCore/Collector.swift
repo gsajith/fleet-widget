@@ -29,16 +29,18 @@ public struct Collector: Sendable {
 
     private let runner: any CommandRunner
     private let clock: any CollectorClock
+    private let files: MacFiles
     private let config: Config
     private let problem: Config.Problem?
 
     /// `problem` is what is wrong with the config file.
     public init(
         runner: any CommandRunner, clock: any CollectorClock, config: Config = Config(),
-        problem: Config.Problem? = nil
+        problem: Config.Problem? = nil, files: MacFiles = .real
     ) {
         self.runner = runner
         self.clock = clock
+        self.files = files
         self.config = config
         self.problem = problem
     }
@@ -73,7 +75,7 @@ public struct Collector: Sendable {
         var last = earlier
         repeat {
             let started = clock.now
-            var mac = await ThisMac(runner: runner, agentNames: config.agentNames).sample()
+            var mac = await ThisMac(runner: runner, files: files, agentNames: config.agentNames).sample(at: started)
             if let name = config.thisMac { mac.name = name }
             let takenAt = clock.now
             if let problem = problem?.text ?? sharedName(mac.name) {
