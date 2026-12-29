@@ -32,7 +32,7 @@ private struct PhotoOnShadow: View {
         Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
             .background {
                 GeometryReader { place in
-                    // Wider than the picture, and half below its foot.
+                    // Wider than the picture, and a third of it below its foot.
                     let width = place.size.width * 1.2, height = min(width * 0.14, 20)
                     Canvas { context, box in
                         context.drawShadow(
