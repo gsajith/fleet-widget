@@ -12,7 +12,7 @@ private let smaller = Snapshot(takenAt: fleet.takenAt, machines: [fleet.machines
 private func reading(_ name: String?, in snapshot: Snapshot? = fleet) -> Reading {
     let intent = ChooseMachine()
     intent.machine = name.map(MachineChoice.init)
-    return Provider(load: { snapshot }).entry(for: intent).reading
+    return Provider(load: { snapshot }).entries(for: intent)[0].reading
 }
 
 @Test func eachWidgetShowsTheMachineChosenForIt() {
@@ -39,4 +39,26 @@ private func reading(_ name: String?, in snapshot: Snapshot? = fleet) -> Reading
     #expect(try await MachineQuery(load: { fleet }).suggestedEntities().map(\.id) == ["Studio Laptop", "Attic PC"])
     // Dropping the choice would turn the widget into this Mac's.
     #expect(try await query.entities(for: ["Attic PC"]).map(\.id) == ["Attic PC"])
+}
+
+/// What a widget draws and when, for a snapshot that was this many seconds old at the reload.
+private func timeline(ageAtReload: TimeInterval) -> [(after: TimeInterval, age: Age)] {
+    let reload = fleet.takenAt.addingTimeInterval(ageAtReload)
+    return Provider(load: { fleet }).entries(for: ChooseMachine(), from: reload)
+        .map { ($0.date.timeIntervalSince(fleet.takenAt), $0.age) }
+}
+
+@Test func theAgeShowsAfterAMinuteAndTheSquareGoesGreyAfterTwoWithNoReload() {
+    let entries = timeline(ageAtReload: 3)
+    #expect(entries.map(\.after) == [3, 60, 120])
+    #expect(entries.map(\.age) == [.fresh, .old(since: fleet.takenAt), .lost(since: fleet.takenAt)])
+}
+
+@Test func anOldSnapshotStartsWithItsAge() {
+    #expect(timeline(ageAtReload: 90).map(\.age) == [.old(since: fleet.takenAt), .lost(since: fleet.takenAt)])
+    #expect(timeline(ageAtReload: 3600).map(\.age) == [.lost(since: fleet.takenAt)])
+}
+
+@Test func withoutASnapshotThereIsNothingToAge() {
+    #expect(Provider(load: { nil }).entries(for: ChooseMachine(), from: .now).map(\.reading) == [.none])
 }

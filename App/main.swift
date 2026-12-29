@@ -48,11 +48,14 @@ do {
 
 if UserDefaults.standard.bool(forKey: "demo") || previewStamp != nil {
     // Demo mode shows nothing of the real Mac.
-    save(.demo())
+    // Saved again and again, as real readings are, or the widget would turn grey.
+    Task {
+        repeat { save(.demo()) } while (try? await SystemClock().sleep(for: Collector.sampleInterval)) != nil
+    }
 } else {
     Task {
         await Collector(runner: SystemCommandRunner(), clock: SystemClock())
-            .run { save($0) }
+            .run(after: Snapshot(contentsOf: SnapshotFile.url)) { save($0) }
     }
 }
 app.run()
