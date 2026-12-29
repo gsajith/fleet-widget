@@ -14,8 +14,7 @@ private let growCurve = Animation.smooth(duration: growTime)
         didSet { draw() }
     }
 
-    private let window = PanelWindow(
-        contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+    private let window: PanelWindow
     private let content = PanelContent()
     /// Where the click was. Nil while the panel is closed or closing.
     private var place: (point: CGPoint, screen: CGRect)?
@@ -23,8 +22,10 @@ private let growCurve = Animation.smooth(duration: growTime)
     private var clicks: Any?
     private let gear: GearMenu
 
-    init(gear: GearMenu) {
+    /// Tests pass a window of their own, which stays off screen.
+    init(gear: GearMenu, window: PanelWindow = PanelWindow()) {
         self.gear = gear
+        self.window = window
         window.contentView = NSHostingView(
             rootView: PanelView(content: content) { [weak self] in self?.enlarge($0) } openMenu: { [weak self] in self?.openMenu() })
         window.onEscape = { [weak self] in self?.close() }
@@ -70,10 +71,7 @@ private let growCurve = Animation.smooth(duration: growTime)
         guard !window.isVisible else { return }
 
         window.makeKeyAndOrderFront(nil)
-        // Reports clicks in other apps only, so a click on the panel keeps it open.
-        clicks = clicks ?? NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.close() }
-        }
+        clicks = clicks ?? window.watchClicksElsewhere { [weak self] in self?.close() }
         // After the square was drawn once, or there is nothing to grow from.
         DispatchQueue.main.async { [self] in
             guard self.place != nil else { return }
@@ -111,7 +109,11 @@ private let growCurve = Animation.smooth(duration: growTime)
 }
 
 /// A window without a title bar refuses the keyboard, and Escape needs it.
-private final class PanelWindow: NSPanel {
+class PanelWindow: NSPanel {
+    convenience init() {
+        self.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+    }
+
     var onEscape = {}
     /// The menu whose shortcuts work while the panel has the keyboard. The app has no menu bar.
     var shortcuts: NSMenu?
@@ -119,6 +121,12 @@ private final class PanelWindow: NSPanel {
     override func cancelOperation(_ sender: Any?) { onEscape() }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         super.performKeyEquivalent(with: event) || shortcuts?.performKeyEquivalent(with: event) == true
+    }
+    /// Reports clicks in other apps only, so a click on the panel keeps it open.
+    func watchClicksElsewhere(_ report: @escaping @MainActor () -> Void) -> Any? {
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { _ in
+            MainActor.assumeIsolated { report() }
+        }
     }
 }
 
