@@ -112,10 +112,10 @@ private func run(
 private let allThree = status([shed, porch, cellar])
 
 @Test func noDetectedMachineIsContactedUntilAWidgetPicksIt() async throws {
-    let runner = TailnetRunner(clock: FakeClock(until: 300)) { _ in allThree }
+    let runner = TailnetRunner(clock: FakeClock(until: 65)) { _ in allThree }
     let snapshots = try await run(runner, config: #"{"machines": [{"name": "Attic PC", "ssh": "attic-pc"}]}"#)
-    #expect(snapshots[300]?.detected?.map(\.name) == ["cellar-box", "porch-laptop", "shed-pc"])
-    #expect(snapshots[300]?.machines.map(\.name) == ["Studio Laptop", "Attic PC"])
+    #expect(snapshots[65]?.detected?.map(\.name) == ["cellar-box", "porch-laptop", "shed-pc"])
+    #expect(snapshots[65]?.machines.map(\.name) == ["Studio Laptop", "Attic PC"])
     #expect(runner.hosts == ["attic-pc"])
 }
 
@@ -207,6 +207,8 @@ private let allThree = status([shed, porch, cellar])
 
 @Test(arguments: [
     ("No ED25519 host key is known for shed-pc and you have requested strict checking.\nHost key verification failed.\n", "Trust its host key"),
+    ("@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\nHost key verification failed.\n", "Its host key changed"),
+    ("@       WARNING: REVOKED HOST KEY DETECTED!               @\nHost key verification failed.\n", "Its host key changed"),
     ("me@shed-pc: Permission denied (publickey,password,keyboard-interactive).\n", "Needs an SSH key"),
     ("Received disconnect from 100.64.0.9 port 22:2: Too many authentication failures\n", "Needs an SSH key"),
     ("ssh: connect to host shed-pc port 22: Connection refused\n", "Turn on SSH server"),
