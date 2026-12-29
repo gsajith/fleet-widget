@@ -183,3 +183,22 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     #expect(mac.has(documents) && mac.has(widget))
     #expect(removed.said.contains("Refused: dev.fleetwidget.app is the real app"))
 }
+
+@Test func anotherCopyIsNotClaimed() throws {
+    let mac = try Mac()
+    defer { try? FileManager.default.removeItem(atPath: mac.top) }
+    // It has a group of its own choosing, which a live copy here was given too.
+    let theirs = mac.home + "/Applications/Theirs.app"
+    try mac.app(theirs, id: "dev.fleetwidget.other", group: realGroup + ".live", stamp: "222")
+    let shared = try mac.container(realGroup + ".live")
+    try mac.app(mac.tree + "/build/live/L.app", id: "dev.fleetwidget.mine", group: realGroup + ".live")
+    // A stamp that names the other copy, and a folder name that reads as its path.
+    try mac.app(
+        mac.tree + "/build/s/S.app", id: "dev.fleetwidget.s", group: realGroup + ".s",
+        stamp: "1 dev.fleetwidget.other:222")
+    try mac.app(mac.tree + "/build/x\n" + theirs, id: "dev.fleetwidget.x", group: realGroup + ".x")
+
+    let removed = try mac.cleanUp("--remove")
+    #expect(removed.status == 0, "\(removed.said)")
+    #expect(mac.has(theirs) && mac.has(shared))
+}

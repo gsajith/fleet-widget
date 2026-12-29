@@ -40,58 +40,72 @@ holds_data() {
   [ -n "$files" ]
 }
 
+lower() { tr '[:upper:]' '[:lower:]' <<< "$1"; }
+# A build stamp is a number. Anything else is left out.
+stamp_of() {
+  local stamp
+  stamp=$(key "$1" PreviewStamp)
+  [[ ! $stamp =~ ^[0-9]+$ ]] || printf '%s' "$stamp"
+}
+
 # Prints one "kind<tab>value" line for each thing that is left, and "refused<tab>name" for what it
 # will not touch.
 scan() {
   local registered app path id group stamp name pid command
-  # "path<tab>identifier" for each of this app's registrations.
+  # "identifier<tab>path" for each of this app's registrations.
   registered=$("$lsregister" -dump | awk '
     /^-----/ { path = "" }
     /^path:/ { sub(/^path: +/, ""); sub(/ \(0x[0-9a-f]+\)$/, ""); path = $0 }
-    /^identifier:/ && path != "" && path !~ /\t/ && NF == 2 {
+    /^identifier:/ && path != "" && NF == 2 {
       id = tolower($2)
-      if (id ~ /^dev\.fleetwidget\.[a-z0-9-]+(\.widget)?$/) print path "\t" id
+      if (id ~ /^dev\.fleetwidget\.[a-z0-9-]+(\.widget)?$/) print id "\t" path
     }
   ') || return 2
 
-  local ids=() groups=() stamps=" " installed=() others=" "
-  while IFS=$tab read -r path id; do
+  # What copies from elsewhere use: their identifiers and their groups.
+  local ids=() groups=() stamps=" " installed=() others=" " other_groups=" "
+  while IFS=$tab read -r id path; do
     [[ $path == "$root/"* ]] || continue
     printf 'registered\t%s\n' "$path"
     ids+=("${id%.widget}")
   done <<< "$registered"
 
-  while IFS= read -r app; do
+  while IFS= read -r -d '' app; do
     id=$(id_of "$app")
     [ -n "$id" ] || continue
     ids+=("${id%.widget}")
     groups+=("$(group_of "$app")")
-    stamps+="${id%.widget}:$(key "$app" PreviewStamp) "
-  done < <([ ! -d "$root/build" ] || find "$root/build" -type d -name '*.app' -prune)
+    stamp=$(stamp_of "$app")
+    [ -z "$stamp" ] || stamps+="${id%.widget}:$stamp "
+  done < <([ ! -d "$root/build" ] || find "$root/build" -type d -name '*.app' -prune -print0)
   # preview.sh notes each stamp it builds, so a copy is still known after its build folder changed.
   for path in "$root/build/"*.stamps; do
     name=${path##*/}
-    while read -r stamp; do stamps+="dev.fleetwidget.${name%.stamps}:$stamp "; done < "$path"
+    while read -r stamp; do
+      [[ ! $stamp =~ ^[0-9]+$ ]] || stamps+="dev.fleetwidget.${name%.stamps}:$stamp "
+    done < "$path"
   done
 
   for app in "$HOME/Applications/"*.app; do
-    [[ $app != *[$'\n\t']* ]] || continue
     id=$(id_of "$app")
     [ -n "$id" ] || continue
-    stamp=$(key "$app" PreviewStamp)
-    if [ "$id" != "$real_id" ] && [ -n "$stamp" ] && [[ $stamps == *" $id:$stamp "* ]]; then
+    stamp=$(stamp_of "$app")
+    # A name with a tab or a newline would break the list, so such a copy is never taken as ours.
+    if [ "$id" != "$real_id" ] && [ -n "$stamp" ] && [[ $stamps == *" $id:$stamp "* ]] && [[ $app != *[$'\n\t']* ]]; then
       printf 'installed\t%s\n' "$app"
       installed+=("$app")
       ids+=("$id")
       groups+=("$(group_of "$app")")
     else
       others+="$id "
+      other_groups+="$(lower "$(group_of "$app")") "
     fi
   done
-  # A copy built elsewhere with the same identifier shares the data.
-  while IFS=$tab read -r path id; do
+  # A copy built elsewhere with the same identifier or group shares the data.
+  while IFS=$tab read -r id path; do
     [ -n "$path" ] && [[ $path != "$root/"* ]] && [[ $path != "$HOME/Applications/"* ]] && [ -e "$path" ] || continue
     others+="${id%.widget} "
+    other_groups+="$(lower "$(group_of "$path")") "
   done <<< "$registered"
 
   for id in ${ids[@]+"${ids[@]}"}; do
@@ -103,6 +117,7 @@ scan() {
     name=${id#dev.fleetwidget.}
     for path in "$HOME/Library/Group Containers/"*".dev.fleetwidget.shared.$name" \
       "$HOME/Library/Containers/$id.widget" "$HOME/Library/Preferences/$id.plist"; do
+      [[ $other_groups != *" $(lower "${path##*/}") "* ]] || continue
       ! holds_data "$path" || printf 'data\t%s\n' "$path"
     done
   done
@@ -111,7 +126,8 @@ scan() {
     if [[ $group == *.dev.fleetwidget.shared ]]; then
       printf 'refused\t%s\n' "$group"
     elif [[ $group == *.dev.fleetwidget.shared.* ]]; then
-      name=$(tr '[:upper:]' '[:lower:]' <<< "${group##*.dev.fleetwidget.shared.}")
+      name=$(lower "${group##*.dev.fleetwidget.shared.}")
+      [[ $other_groups != *" $(lower "$group") "* ]] || continue
       path="$HOME/Library/Group Containers/$group"
       [[ $others == *" dev.fleetwidget.$name "* ]] || ! holds_data "$path" || printf 'data\t%s\n' "$path"
     fi
