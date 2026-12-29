@@ -26,9 +26,7 @@ struct FlatWidget: Widget {
 
 @MainActor private func configuration(background: some ShapeStyle) -> some WidgetConfiguration {
     AppIntentConfiguration(kind: "machine", intent: ChooseMachine.self, provider: Provider()) { entry in
-        FleetView(
-            reading: entry.reading,
-            wallpaper: entry.wallpaper.flatMap(NSImage.init(data:)).map(Image.init(nsImage:)))
+        FleetView(reading: entry.reading)
             .widgetURL(PanelLink(from: entry.reading).url)
             .containerBackground(background, for: .widget)
     }

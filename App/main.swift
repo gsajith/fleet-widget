@@ -24,28 +24,8 @@ let fleetPanel = Panel()
 let appDelegate = AppDelegate()
 app.delegate = appDelegate
 
-var wallpaperCopy = WallpaperCopy(at: WallpaperFile.url)
-
-/// The wallpaper of the Mac's own display, or of the main one while the lid is closed.
-@MainActor func currentWallpaper() -> URL? {
-    let screen = NSScreen.screens.first { screen in
-        let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
-        return id.map { CGDisplayIsBuiltin($0) != 0 } ?? false
-    }
-    return (screen ?? NSScreen.main).flatMap(NSWorkspace.shared.desktopImageURL)
-}
-
-/// Saves the picture for the drawn laptop's screen. When that fails the card still gets its numbers.
-@MainActor func save(wallpaper: URL?) {
-    do {
-        try wallpaperCopy.follow(wallpaper)
-    } catch {
-        log.error("Could not save the wallpaper: \(error)")
-    }
-}
-
-/// Shows the snapshot in the panel and saves it, then asks the widget to reload. A failed save asks for nothing, and the
-/// next sample tries again.
+/// Shows the snapshot in the panel and saves it, then asks the widget to reload. A failed save asks
+/// for nothing, and the next sample tries again.
 @MainActor func save(_ snapshot: Snapshot) {
     fleetPanel.snapshot = snapshot
     do {
@@ -71,17 +51,21 @@ if let folder = UserDefaults.standard.string(forKey: "screenshots") {
         log.error("Could not save the screenshots: \(error)")
         exit(1)
     }
-} else if UserDefaults.standard.bool(forKey: "demo") || previewStamp != nil {
+}
+
+do {
+    try removeLeftoverWallpaper(in: groupFolder)
+} catch {
+    log.error("Could not delete the old wallpaper copy: \(error)")
+}
+
+if UserDefaults.standard.bool(forKey: "demo") || previewStamp != nil {
     // Demo mode shows nothing of the real Mac.
-    save(wallpaper: nil)
     save(.demo())
 } else {
     Task {
         await Collector(runner: SystemCommandRunner(), clock: SystemClock())
-            .run {
-                save(wallpaper: currentWallpaper())
-                save($0)
-            }
+            .run { save($0) }
     }
 }
 if UserDefaults.standard.bool(forKey: "panel") { fleetPanel.open(machine: nil) }

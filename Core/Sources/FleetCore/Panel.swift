@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// What a click on a widget passes to the app: open the panel for this machine.
