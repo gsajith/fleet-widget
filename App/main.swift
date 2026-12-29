@@ -6,11 +6,23 @@ import WidgetKit
 // The background process: it samples the machines and saves each snapshot for the widget.
 // Launch arguments, passed after `open FleetWidget.app --args`:
 //   -demo YES              show made-up machines instead of this Mac
+//   -panel YES             open the panel at the pointer
 //   -screenshots <folder>  draw demo widgets to PNG files, then quit
 // The preview copy always shows the made-up machines, however it is started.
 
 let log = Logger(subsystem: "dev.fleetwidget.app", category: "app")
 let app = NSApplication.shared
+
+let fleetPanel = Panel()
+
+/// Opens the panel for a click on a widget. The click starts the app when it was not running.
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if let link = urls.lazy.compactMap(PanelLink.init(url:)).first { fleetPanel.open(machine: link.machine) }
+    }
+}
+let appDelegate = AppDelegate()
+app.delegate = appDelegate
 
 var wallpaperCopy = WallpaperCopy(at: WallpaperFile.url)
 
@@ -32,9 +44,10 @@ var wallpaperCopy = WallpaperCopy(at: WallpaperFile.url)
     }
 }
 
-/// Saves the snapshot, then asks the widget to reload. A failed save asks for nothing, and the
+/// Shows the snapshot in the panel and saves it, then asks the widget to reload. A failed save asks for nothing, and the
 /// next sample tries again.
-func save(_ snapshot: Snapshot) {
+@MainActor func save(_ snapshot: Snapshot) {
+    fleetPanel.snapshot = snapshot
     do {
         try writeThenReload {
             try snapshot.write(to: SnapshotFile.url)
@@ -71,4 +84,5 @@ if let folder = UserDefaults.standard.string(forKey: "screenshots") {
             }
     }
 }
+if UserDefaults.standard.bool(forKey: "panel") { fleetPanel.open(machine: nil) }
 app.run()

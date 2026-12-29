@@ -1,3 +1,4 @@
+import FleetCore
 import SwiftUI
 import WidgetGlass
 import WidgetKit
@@ -28,6 +29,7 @@ struct FlatWidget: Widget {
         FleetView(
             reading: entry.reading,
             wallpaper: entry.wallpaper.flatMap(NSImage.init(data:)).map(Image.init(nsImage:)))
+            .widgetURL(PanelLink(from: entry.reading).url)
             .containerBackground(background, for: .widget)
     }
     .configurationDisplayName("Fleet Widget")
