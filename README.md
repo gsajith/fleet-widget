@@ -62,6 +62,16 @@ connection does, and the connection ends when the app does. A PC that gave no sa
 turns grey and says when it was last seen. The app keeps trying it, and waits at most 60 seconds after
 a failed try.
 
+### Use your own pictures
+
+1. `mkdir -p ~/Library/Application\ Support/FleetWidget/Pictures`
+2. Put a PNG, JPEG or HEIC there, named after the machine as its widget shows it, such as `Attic PC.png`.
+
+It shows within about 10 seconds, with no restart. Remove the file and the drawing comes back, which is
+also what a file that cannot be read gives. A picture with a clear background looks best. Any size works:
+the widget gets a copy of at most 640 pixels and under 200 KB. The clear and tinted looks of macOS show a
+symbol instead.
+
 `./run.sh demo` shows made-up machines instead. `pkill -x FleetWidget` stops the app.
 
 `./run.sh preview` installs a second app, Fleet Widget Preview, with made-up machines and its own data,
@@ -87,7 +97,7 @@ Demo pictures show layout and text only: glass is judged on a placed widget.
 | `Core` | A Swift package with no UI: reads the machine and sets the pace |
 | `App` | The background app: runs the core, saves the snapshot and shows the panel |
 | `Widget` | The widget extension: picks one machine from the snapshot |
-| `Shared` | The view, the drawn machines and the location of the saved files, used by both |
+| `Shared` | The view, the machine drawings and the location of the saved files, used by both |
 | `Glass` | A hand-written declaration of the WidgetKit call for the glass background |
 
 The glass background uses a WidgetKit call that Apple does not document, so a macOS update can remove
