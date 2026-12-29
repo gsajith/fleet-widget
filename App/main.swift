@@ -35,12 +35,14 @@ var wallpaperCopy = WallpaperCopy(at: WallpaperFile.url)
 /// next sample tries again.
 func save(_ snapshot: Snapshot) {
     do {
-        try snapshot.write(to: SnapshotFile.url)
+        try writeThenReload {
+            try snapshot.write(to: SnapshotFile.url)
+        } reload: {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     } catch {
         log.error("Could not save the snapshot: \(error)")
-        return
     }
-    WidgetCenter.shared.reloadAllTimelines()
 }
 
 // Keeps App Nap from slowing the collector, and still lets the Mac sleep.
