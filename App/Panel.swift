@@ -48,10 +48,11 @@ private let growCurve = Animation.smooth(duration: growTime)
         draw()
     }
 
-    /// Before the first snapshot there is nothing to show, and the panel opens when that arrives. While the
-    /// config file has a mistake the snapshot is an old one, and only the widget says so.
+    /// Before the first snapshot there is nothing to show, and the panel opens when that arrives.
     private func draw() {
-        guard let place, let snapshot, snapshot.problem == nil else { return }
+        guard let place, let snapshot else { return }
+        // The snapshot is an old one then, and the widget names the mistake. Closing hands the keyboard back.
+        guard snapshot.problem == nil else { return close() }
         content.machines = snapshot.machines(startingWith: machine)
         content.layout = PanelLayout(machines: content.machines.count)
         let panel = content.layout.frame(near: place.point, in: place.screen)

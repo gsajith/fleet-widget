@@ -209,6 +209,11 @@ func aGarbledLineIsNoSample(line: String) async {
     let snapshot = await run(PCRunner(clock: FakeClock()) { _ in false }, saved: saved)[0]
     #expect(snapshot?.machines[1].name == "Attic PC")
     #expect(snapshot?.machines[1].ram == nil)
+    // The PC's own line starts with its first answer.
+    let clock = FakeClock(until: 65)
+    clock.advance(by: 60)
+    let answered = await run(PCRunner(clock: clock) { _ in true }, saved: saved)[65]
+    #expect(answered?.machines[1].ram?.history == [0.875])
 }
 
 @Test func theProbeKnowsBothNamesOfTheProcessThatServesAConnection() {
