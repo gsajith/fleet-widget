@@ -25,7 +25,9 @@ struct FlatWidget: Widget {
 
 @MainActor private func configuration(background: some ShapeStyle) -> some WidgetConfiguration {
     AppIntentConfiguration(kind: "machine", intent: ChooseMachine.self, provider: Provider()) { entry in
-        FleetView(reading: entry.reading)
+        FleetView(
+            reading: entry.reading,
+            wallpaper: entry.wallpaper.flatMap(NSImage.init(data:)).map(Image.init(nsImage:)))
             .containerBackground(background, for: .widget)
     }
     .configurationDisplayName("Fleet Widget")
