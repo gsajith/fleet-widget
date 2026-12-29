@@ -85,6 +85,9 @@ Demo pictures show layout and text only: glass is judged on a placed widget.
 - `~/Applications/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots <folder>` draws demo
   widgets and the panel to PNG files, in light and dark. With `-snapshot <file>` it draws that file.
 - `swift scripts/placed.swift desktop notification-center` checks that the widget is placed there.
+- `scripts/cleanup.sh` lists what this worktree left on the Mac: registered apps and widgets, preview
+  copies, the data of preview and live copies, and processes. `--remove` removes them. It leaves the real
+  app and its data alone. A worker runs it before reporting a clean Mac, while `build/` is still there.
 - `scripts/check-ram.py` checks the app's RAM figure against Activity Monitor, open on its Memory tab.
 
 | Folder | What it holds |

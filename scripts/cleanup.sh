@@ -1,0 +1,142 @@
+#!/bin/bash
+# Lists what this worktree left on the Mac: apps and widget extensions registered from it, preview
+# copies installed from it, the data of its preview and live copies, and processes of its builds.
+# Usage: scripts/cleanup.sh [--remove]
+# Exits 1 when something is left, 2 when it cannot tell. The real app and its data are never touched.
+# Run it while build/ is still there: the copies are known by what was built into it.
+set -euo pipefail
+
+case "$#:${1:-}" in
+  0: | 1:--remove) ;;
+  *) echo "Usage: scripts/cleanup.sh [--remove]" >&2; exit 2 ;;
+esac
+
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+lsregister=${LSREGISTER:-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister}
+real_id=dev.fleetwidget.app
+tab=$'\t'
+shopt -s nullglob
+
+key() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2> /dev/null || true; }
+
+# A container that macOS keeps with only its own record in it holds no data.
+holds_data() {
+  [ -e "$1" ] || return 1
+  local files
+  files=$(find "$1" ! -type d ! -name .com.apple.containermanagerd.metadata.plist 2> /dev/null) || return 0
+  [ -n "$files" ]
+}
+
+# Prints one "kind<tab>value" line for each thing that is left, and "refused<tab>name" for what it
+# will not touch.
+scan() {
+  local registered app path id group stamp name pid command
+  # "path<tab>identifier" for each of this app's registrations.
+  registered=$("$lsregister" -dump | awk '
+    /^-----/ { path = "" }
+    /^path:/ { sub(/^path: +/, ""); sub(/ \(0x[0-9a-f]+\)$/, ""); path = $0 }
+    /^identifier:/ && path != "" && $2 ~ /^dev\.fleetwidget\./ { print path "\t" $2 }
+  ') || return 2
+
+  local ids=() groups=() stamps=" " installed=() others=" "
+  while IFS=$tab read -r path id; do
+    [[ $path == "$root/"* ]] || continue
+    printf 'registered\t%s\n' "$path"
+    ids+=("${id%.widget}")
+  done <<< "$registered"
+
+  while IFS= read -r app; do
+    id=$(key "$app" CFBundleIdentifier)
+    [[ $id == dev.fleetwidget.* ]] || continue
+    ids+=("${id%.widget}")
+    groups+=("$(key "$app" AppGroup)")
+    stamps+="$(key "$app" PreviewStamp) "
+  done < <([ ! -d "$root/build" ] || find "$root/build" -type d -name '*.app' -prune)
+  # preview.sh notes each stamp it builds, so a copy is still known after its build folder changed.
+  for path in "$root/build/"*.stamps; do stamps+="$(tr '\n' ' ' < "$path") "; done
+
+  for app in "$HOME/Applications/"*.app; do
+    id=$(key "$app" CFBundleIdentifier)
+    [[ $id == dev.fleetwidget.* ]] || continue
+    stamp=$(key "$app" PreviewStamp)
+    if [ "$id" != "$real_id" ] && [ -n "$stamp" ] && [[ $stamps == *" $stamp "* ]]; then
+      printf 'installed\t%s\n' "$app"
+      installed+=("$app")
+      ids+=("$id")
+      groups+=("$(key "$app" AppGroup)")
+    else
+      others+="$id "
+    fi
+  done
+  # A copy built elsewhere with the same identifier shares the data.
+  while IFS=$tab read -r path id; do
+    [ -n "$path" ] && [[ $path != "$root/"* ]] && [[ $path != "$HOME/Applications/"* ]] && [ -e "$path" ] || continue
+    others+="${id%.widget} "
+  done <<< "$registered"
+
+  for id in ${ids[@]+"${ids[@]}"}; do
+    if [ "$id" = "$real_id" ]; then
+      printf 'refused\t%s\n' "$id"
+      continue
+    fi
+    [[ $others != *" $id "* ]] || continue
+    name=${id#dev.fleetwidget.}
+    for path in "$HOME/Library/Group Containers/"*".dev.fleetwidget.shared.$name" \
+      "$HOME/Library/Containers/$id.widget" "$HOME/Library/Preferences/$id.plist"; do
+      ! holds_data "$path" || printf 'data\t%s\n' "$path"
+    done
+  done
+  # A live copy may name its group otherwise than its identifier.
+  for group in ${groups[@]+"${groups[@]}"}; do
+    if [[ $group == *.dev.fleetwidget.shared ]]; then
+      printf 'refused\t%s\n' "$group"
+    elif [[ $group == *.dev.fleetwidget.shared.* ]]; then
+      name=${group##*.dev.fleetwidget.shared.}
+      path="$HOME/Library/Group Containers/$group"
+      [[ $others == *" dev.fleetwidget.$name "* ]] || ! holds_data "$path" || printf 'data\t%s\n' "$path"
+    fi
+  done
+
+  while read -r pid command; do
+    for app in "$root" ${installed[@]+"${installed[@]}"}; do
+      [[ $command != "$app/"* ]] || printf 'process\t%s %s\n' "$pid" "$command"
+    done
+  done < <(ps -xww -o pid=,command=)
+}
+
+found=$(scan) || { echo "Cannot read what is registered with macOS." >&2; exit 2; }
+found=$(sort -u <<< "$found")
+
+if [ "${1:-}" = --remove ]; then
+  # Processes first, then registrations, then files.
+  for wanted in process registered installed data; do
+    while IFS=$tab read -r kind value; do
+      [ "$kind" = "$wanted" ] || continue
+      case $kind in
+        process) kill "${value%% *}" 2> /dev/null || true ;;
+        registered) "$lsregister" -u "$value" > /dev/null 2>&1 || true ;;
+        installed)
+          "$lsregister" -u "$value" > /dev/null 2>&1 || true
+          rm -rf "$value"
+          ;;
+        data) rm -rf "$value" 2> /dev/null || true ;;
+      esac
+    done <<< "$found"
+    [ "$wanted" != process ] || sleep 1
+  done
+  before=$found
+  found=$(scan) || { echo "Cannot read what is registered with macOS." >&2; exit 2; }
+  # What was refused may be gone from the second look, such as with its registration.
+  found=$(sort -u <<< "$found"$'\n'"$(grep "^refused$tab" <<< "$before" || true)")
+fi
+
+left=0
+while IFS=$tab read -r kind value; do
+  case $kind in
+    '') ;;
+    refused) echo "Refused: $value is the real app's. It and its data are left alone." ;;
+    *) echo "$kind: $value"; left=1 ;;
+  esac
+done <<< "$found"
+if [ "$left" = 0 ]; then echo "Nothing of this worktree is left."; fi
+exit "$left"

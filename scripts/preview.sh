@@ -119,6 +119,8 @@ if [ ! -f Local.xcconfig ]; then
 fi
 mkdir -p build
 stamp=$(date +%s)
+# scripts/cleanup.sh knows this worktree's installed copies by these.
+echo "$stamp" >> "build/$name.stamps"
 if ! xcodebuild -project FleetWidget.xcodeproj -scheme FleetWidget -configuration Release \
   -destination 'platform=macOS' -derivedDataPath "$derived" \
   APP_ID="$id" APP_GROUP="\$(DEVELOPMENT_TEAM).dev.fleetwidget.shared.$name" \
