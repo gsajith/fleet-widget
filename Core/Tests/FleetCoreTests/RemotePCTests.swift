@@ -266,6 +266,13 @@ func withoutGPUMemoryTheFigureIsAbsentAndRAMStays(line: String) async throws {
     #expect(second[185]?.machines[1].ram?.history == [0.875, 0.875, nil, 0.875])
 }
 
+/// Before any cmdlet, because PowerShell loads a cmdlet's module when it is first used.
+@Test func theProbeFirstLimitsModulesToTheSystemFolder() {
+    #expect(RemotePC.probe().hasPrefix("$env:PSModulePath = \"$PSHOME/Modules\"; "))
+    #expect(RemotePC.probe().count { $0 == "\n" } == 0)
+    #expect(RemotePC.probe().ranges(of: "PSModulePath").count == 1)
+}
+
 @Test func theProbeKnowsBothNamesOfTheProcessThatServesAConnection() {
     #expect(RemotePC.probe().contains("'sshd.exe', 'sshd-session.exe'"))
 }
