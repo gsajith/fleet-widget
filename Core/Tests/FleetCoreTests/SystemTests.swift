@@ -21,7 +21,8 @@ import Testing
 
 @Test func readsTheMacItRunsOn() async throws {
     var snapshots: [Snapshot] = []
-    await Collector(runner: SystemCommandRunner(), clock: FakeClock())
+    // Without detection, which would ask the real Tailscale.
+    await Collector(runner: SystemCommandRunner(), clock: FakeClock(), config: try Config(json: Data(#"{"detect": false}"#.utf8)))
         .run { snapshots.append($0) }
     let mac = try #require(snapshots.first?.machines.first)
     #expect(try (1...100).contains(#require(mac.ram).percent))
