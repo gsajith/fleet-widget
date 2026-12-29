@@ -2,7 +2,7 @@ import Foundation
 
 /// The machines to show, from the local config file. An empty one means this Mac only.
 public struct Config: Equatable, Sendable {
-    /// A Windows PC that `ssh` can reach.
+    /// A machine that `ssh` can reach.
     struct Remote: Equatable, Sendable {
         /// What the card and the picker show.
         var name: String
@@ -10,6 +10,8 @@ public struct Config: Equatable, Sendable {
         var ssh: String
         /// Text in the name or command line of its Hermes process. Nil when it runs no Hermes.
         var hermes: String?
+        /// Nil without the field, and then the app asks the machine.
+        var system: RemoteSystem?
     }
 
     /// What is wrong with the file, in words for the widget.
@@ -69,7 +71,8 @@ public struct Config: Equatable, Sendable {
             guard name != thisMac, !remotes.contains(where: { $0.name == name }) else {
                 throw Problem(text: "\"name\" in \(place) is used twice.")
             }
-            remotes.append(Remote(name: name, ssh: entry.ssh, hermes: try Self.hermes(entry.hermes, in: place)))
+            remotes.append(Remote(
+                name: name, ssh: entry.ssh, hermes: try Self.hermes(entry.hermes, in: place), system: try Self.system(entry.os, in: place)))
         }
     }
 
@@ -82,7 +85,7 @@ public struct Config: Equatable, Sendable {
         if let field = unknown(file, ["thisMac", "machines", "agents"], "") { return field }
         if let field = unknown(file["thisMac"], ["name", "hermes"], " in thisMac") { return field }
         for (index, machine) in (file["machines"] as? [Any] ?? []).enumerated() {
-            if let field = unknown(machine, ["name", "ssh", "hermes"], " in machine \(index + 1)") { return field }
+            if let field = unknown(machine, ["name", "ssh", "hermes", "os"], " in machine \(index + 1)") { return field }
         }
         return nil
     }
@@ -99,6 +102,14 @@ public struct Config: Equatable, Sendable {
         return try name(text, in: place, field: "hermes")
     }
 
+    private static func system(_ text: String?, in place: String) throws(Problem) -> RemoteSystem? {
+        guard let text else { return nil }
+        guard let system = RemoteSystem(rawValue: text.lowercased()) else {
+            throw Problem(text: "\"os\" in \(place) must be \"windows\", \"macos\" or \"linux\".")
+        }
+        return system
+    }
+
     /// The file as it is written.
     private struct File: Decodable {
         struct Mac: Decodable {
@@ -109,6 +120,7 @@ public struct Config: Equatable, Sendable {
             var name: String?
             var ssh: String
             var hermes: String?
+            var os: String?
         }
         var thisMac: Mac?
         var machines: [Entry]?

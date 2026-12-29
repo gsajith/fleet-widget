@@ -42,7 +42,7 @@ private final class PCRunner: CommandRunner {
     }
 }
 
-private let config = try! Config(json: Data(#"{"machines": [{"name": "Attic PC", "ssh": "secret-alias"}]}"#.utf8))
+private let config = try! Config(json: Data(#"{"machines": [{"name": "Attic PC", "ssh": "secret-alias", "os": "windows"}]}"#.utf8))
 
 /// The snapshots by the second they were taken.
 private func run(_ pc: PCRunner, saved: Snapshot? = nil) async -> [TimeInterval: Snapshot] {

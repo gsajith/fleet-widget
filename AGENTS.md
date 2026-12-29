@@ -133,36 +133,43 @@ macOS protects this folder. If a command stands still or says `Operation not per
 Works when they see the name of this Mac and its RAM. The setup is complete here. If they want
 to add it later, go on and name it as open at the end. Offer steps 6 and 7, and do them only when they want them.
 
-## 6. Add a Windows PC (optional)
+## 6. Add another machine (optional)
 
-The app reads Windows PCs over SSH. There is no reader for a Linux machine or another Mac.
+The app reads Windows PCs, other Macs and Linux machines over SSH, and finds out by itself which one it is.
 
-> **Ask the person**: "Do you want to add a Windows PC? If so, tell me its alias in `~/.ssh/config`, the name you
-> want on the widget, and whether Hermes runs on it. If it does, tell me a text from its process name or command
-> line that no other process has. The PC needs Windows' OpenSSH server, and a login with a
-> key and no password. That login normally has to be an administrator, because Windows refuses these readings
-> to a standard account over SSH. To count agents in WSL, use the account that runs them."
+> **Ask the person**: "Do you want to add another machine? If so, tell me whether it runs Windows, macOS or Linux, its
+> alias in `~/.ssh/config`, the name you want on the widget, and whether Hermes runs on it. If it does, tell me a text
+> from its process name or command line that no other process has. The machine needs an SSH server, and a login with a key
+> and no password, for the account that runs your agents. On a Mac that server is Remote Login, in System Settings, General,
+> Sharing. On Windows it is Windows' own OpenSSH server, and the login normally has to be an administrator, because
+> Windows refuses these readings to a standard account over SSH."
 
-Setting up the SSH server, the key and the alias is theirs to do or to ask you for. Then check the alias:
+Setting up the SSH server, the key and the alias is theirs to do or to ask you for. Then check the alias. For a PC:
 
 ```sh
 ssh -o BatchMode=yes -o StrictHostKeyChecking=yes attic-pc 'powershell -NoProfile -NonInteractive -Command "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory"'
 ```
 
-Works when it prints one number and asks nothing. Otherwise the message says what is missing:
+For a Mac or a Linux machine:
+
+```sh
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes shed-box 'uname; ps -A -o pid= -o comm= | wc -l'
+```
+
+Works when it asks nothing and prints one number, on a Mac or Linux after `Darwin` or `Linux`. Otherwise the message says what is missing:
 
 | Message | What to do |
 |---|---|
 | `Could not resolve hostname` | The alias is not in `~/.ssh/config`, or its `HostName` is wrong |
-| `Operation timed out`, `Connection refused` | The PC is off or asleep, or its SSH server is not running |
+| `Operation timed out`, `Connection refused` | The machine is off or asleep, or its SSH server is not running |
 | `Host key verification failed` | Ask the person, with the words below |
 | `Permission denied` | The key is not accepted. The app cannot type a password or a passphrase |
 | `Access denied` from `Get-CimInstance` | The login is a standard account. It has to be an administrator |
 
-> **Ask the person** (host key): "Your Mac has not met this PC yet. Please run `ssh attic-pc` in Terminal, compare
-> the fingerprint with the PC's own, and answer yes only if they match. Then close it and tell me."
+> **Ask the person** (host key): "Your Mac has not met this machine yet. Please run `ssh attic-pc` in Terminal, compare
+> the fingerprint with the machine's own, and answer yes only if they match. Then close it and tell me."
 
-When they want the config before the PC can be reached, write it anyway. The PC then shows `"online" => false` with
+When they want the config before the machine can be reached, write it anyway. The machine then shows `"online" => false` with
 no `problem`, and connects by itself once the check passes.
 
 Then write the config. If the file exists already, `cp -n` keeps it, and you edit that one:
@@ -172,21 +179,21 @@ mkdir -p ~/Library/Application\ Support/FleetWidget
 cp -n config.example.json ~/Library/Application\ Support/FleetWidget/config.json
 ```
 
-Replace every example value in it with theirs, and remove the `name` and `hermes` fields they do not need. `thisMac` takes a
+Replace every example value in it with theirs, and remove the `name` and `hermes` fields they do not need. No field for the system is needed. `thisMac` takes a
 `hermes` text too, for a Hermes on this Mac. The
-[README](README.md#add-a-windows-pc) has a table of all fields. The app reads the file only when
+[README](README.md#add-another-machine) has a table of all fields. The app reads the file only when
 it starts. Without the pause, macOS can refuse to open it with error -600:
 
 ```sh
 pkill -x FleetWidget; sleep 2; open -g ~/Applications/FleetWidget.app
 ```
 
-Wait 30 seconds, then run the `plutil` line of step 4 again. Works when the PC is listed with `"online" => true`
-and there is no `problem`. A `problem` names the field to fix. `agents` counts Claude Code and Codex in Windows and
-in the WSL 2 distributions that are running. It is missing when WSL did not answer.
+Wait 30 seconds, then run the `plutil` line of step 4 again. Works when the machine is listed with `"online" => true`
+and there is no `problem`. A `problem` names the field to fix. `agents` counts Claude Code and Codex, on a PC in
+Windows and in the WSL 2 distributions that are running. It is missing when WSL or `ps` did not answer.
 
-> **Ask the person**: "The PC is connected. Add Fleet Widget to the desktop once more, right-click the new one,
-> choose Edit "Fleet Widget" and pick the PC. Tell me what you see."
+> **Ask the person**: "The machine is connected. Add Fleet Widget to the desktop once more, right-click the new one,
+> choose Edit "Fleet Widget" and pick the machine. Tell me what you see."
 
 ## 7. Use their own pictures (optional)
 
@@ -240,7 +247,7 @@ checkout or worktree registered its own copy. `scripts/cleanup.sh` lists what th
 A macOS update can remove it, and the widget then draws a plain background. This is expected, and nothing
 in the setup is wrong.
 
-**A PC stays offline.** Run the `ssh` check of step 6 and fix what it names. The app tries again by itself,
+**A machine stays offline.** Run the `ssh` check of step 6 and fix what it names. The app tries again by itself,
 at most 60 seconds after a failed try. A changed alias in the config needs a restart of the app.
 
 **Every widget says "Check config.json".** The text under it names the field. Fix it and restart the app as in

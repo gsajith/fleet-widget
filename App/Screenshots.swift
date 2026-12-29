@@ -36,7 +36,7 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
     setenv("RB_UBER_SHADER", "0", 1)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     if let given {
-        let readings = given.problem.map { [Reading.problem($0)] } ?? given.machines.map(Reading.machine)
+        let readings = given.problem.map { [Reading.problem($0)] } ?? given.machines.map { Reading(of: $0.name, in: given) }
         for scheme in [ColorScheme.light, .dark] {
             try save(widgets(readings, .fresh), as: "snapshot", scheme, to: folder)
             if given.problem == nil {

@@ -44,17 +44,19 @@ public struct Machine: Codable, Equatable, Sendable {
     public var lastSeen: Date?
     /// The file name of the user's own picture, a small copy in the app group folder. Nil without one.
     public var picture: String?
-    /// Free on the system's disk, in whole GB as that system counts them: 1000 MB on a Mac, 1024 on Windows.
+    /// Free on the system's disk, in whole GB as that system counts them: 1000 MB on a Mac, 1024 on Windows and Linux.
     public var diskFreeGB: Int?
-    /// The bytes Windows itself calls in use. `ram` adds what the hardware reserves, almost 1 GB. Nil on a Mac.
+    /// The bytes a remote machine itself calls in use. On Windows `ram` adds what the hardware reserves, almost 1 GB. Nil on this Mac.
     public var ramInUse: Int?
     /// Seconds since the system started, at the last sample.
     public var uptime: Int?
     /// What the agents are called, one for each in the count. Never saved: `CodingKeys` leaves it out.
     public var agentNames: [String]?
+    /// What the config file has wrong about this machine. Its widget shows it, and the others go on.
+    public var problem: String?
 
     private enum CodingKeys: CodingKey {
-        case name, kind, online, ram, vram, agents, lastSeen, picture, diskFreeGB, ramInUse, uptime
+        case name, kind, online, ram, vram, agents, lastSeen, picture, diskFreeGB, ramInUse, uptime, problem
     }
 }
 
@@ -123,9 +125,10 @@ extension Machine {
     }
 
     /// When an offline machine last answered. After six days a weekday would be unclear, so it is a date.
-    /// Nil while online.
+    /// With a problem it names the file, for the panel. Nil while online.
     public func seen(now: Date = .now) -> String? {
         guard !online else { return nil }
+        if problem != nil { return "Check config.json" }
         guard let lastSeen else { return "Not reached yet" }
         let isThisWeek = now.timeIntervalSince(lastSeen) < 6 * 24 * 60 * 60
         return "Last seen \(isThisWeek ? Age.time(lastSeen) : lastSeen.formatted(date: .abbreviated, time: .omitted))"
@@ -202,7 +205,11 @@ public enum Reading: Equatable, Sendable {
             self = .machine(thisMac)
             return
         }
-        self = machines.first { $0.name == name }.map(Reading.machine) ?? .removed(name: name)
+        guard let machine = machines.first(where: { $0.name == name }) else {
+            self = .removed(name: name)
+            return
+        }
+        self = machine.problem.map(Reading.problem) ?? .machine(machine)
     }
 }
 

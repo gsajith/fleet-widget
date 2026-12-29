@@ -52,6 +52,8 @@ private func problem(_ json: String) -> String? {
     (#"{"machines": [{"ssh": "a", "hermes": " "}]}"#, "\"hermes\" in machine 1 is empty."),
     (#"{"thisMac": {"hermes": ""}}"#, "\"hermes\" in thisMac is empty."),
     (#"{"machines": [{"ssh": "a", "hermes": true}]}"#, "\"hermes\" in machine 1 must be text."),
+    (#"{"machines": [{"ssh": "a", "os": "beos"}]}"#, "\"os\" in machine 1 must be \"windows\", \"macos\" or \"linux\"."),
+    (#"{"machines": [{"ssh": "a", "os": 5}]}"#, "\"os\" in machine 1 must be text."),
     (#"{"agents": "claude"}"#, "\"agents\" must be a list."),
     (#"{"agents": ["claude", 5]}"#, "Each name in \"agents\" must be text."),
     (#"{"agents": []}"#, "\"agents\" must hold the names of programs, without a folder."),
