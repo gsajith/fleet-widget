@@ -162,3 +162,24 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     #expect(removed.status == 0, "\(removed.said)")
     #expect(mac.has(theirs) && mac.has(container))
 }
+
+@Test func valuesThatWouldReachOtherFoldersAreIgnored() throws {
+    let mac = try Mac()
+    defer { try? FileManager.default.removeItem(atPath: mac.top) }
+    let documents = mac.home + "/Documents/file"
+    try mac.write(documents, "")
+    let escape = realGroup + ".x/../../../Documents"
+    _ = try mac.container(realGroup + ".x")
+    try mac.app(mac.tree + "/build/a/A.app", id: "dev.fleetwidget.a", group: escape)
+    try mac.app(mac.tree + "/build/b/B.app", id: "dev.fleetwidget.b", group: "x\ndata\t\(mac.home)/Documents\ny.dev.fleetwidget.shared")
+    try mac.app(mac.tree + "/build/c/C.app", id: "dev.fleetwidget.x/../../../Documents", group: realGroup + ".c")
+    // The same folder as the real app's, on a file system that ignores case.
+    try mac.app(mac.tree + "/build/d/D.app", id: "dev.fleetwidget.App", group: realGroup)
+    let widget = mac.home + "/Library/Containers/dev.fleetwidget.app.widget/Data/file"
+    try mac.write(widget, "")
+
+    let removed = try mac.cleanUp("--remove")
+    #expect(removed.status == 0, "\(removed.said)")
+    #expect(mac.has(documents) && mac.has(widget))
+    #expect(removed.said.contains("Refused: dev.fleetwidget.app is the real app"))
+}

@@ -19,6 +19,19 @@ shopt -s nullglob
 
 key() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2> /dev/null || true; }
 
+# Identifiers and groups end up in paths that get removed, so anything with another shape is ignored.
+# Identifiers are lowercased: the file system ignores case, and the real app's guard must too.
+id_of() {
+  local id
+  id=$(key "$1" CFBundleIdentifier | tr '[:upper:]' '[:lower:]')
+  [[ ! $id =~ ^dev\.fleetwidget\.[a-z0-9-]+(\.widget)?$ ]] || printf '%s' "$id"
+}
+group_of() {
+  local group
+  group=$(key "$1" AppGroup)
+  [[ ! $group =~ ^[A-Za-z0-9]+\.dev\.fleetwidget\.shared(\.[A-Za-z0-9-]+)?$ ]] || printf '%s' "$group"
+}
+
 # A container that macOS keeps with only its own record in it holds no data.
 holds_data() {
   [ -e "$1" ] || return 1
@@ -35,7 +48,10 @@ scan() {
   registered=$("$lsregister" -dump | awk '
     /^-----/ { path = "" }
     /^path:/ { sub(/^path: +/, ""); sub(/ \(0x[0-9a-f]+\)$/, ""); path = $0 }
-    /^identifier:/ && path != "" && $2 ~ /^dev\.fleetwidget\./ { print path "\t" $2 }
+    /^identifier:/ && path != "" && path !~ /\t/ && NF == 2 {
+      id = tolower($2)
+      if (id ~ /^dev\.fleetwidget\.[a-z0-9-]+(\.widget)?$/) print path "\t" id
+    }
   ') || return 2
 
   local ids=() groups=() stamps=" " installed=() others=" "
@@ -46,24 +62,28 @@ scan() {
   done <<< "$registered"
 
   while IFS= read -r app; do
-    id=$(key "$app" CFBundleIdentifier)
-    [[ $id == dev.fleetwidget.* ]] || continue
+    id=$(id_of "$app")
+    [ -n "$id" ] || continue
     ids+=("${id%.widget}")
-    groups+=("$(key "$app" AppGroup)")
-    stamps+="$(key "$app" PreviewStamp) "
+    groups+=("$(group_of "$app")")
+    stamps+="${id%.widget}:$(key "$app" PreviewStamp) "
   done < <([ ! -d "$root/build" ] || find "$root/build" -type d -name '*.app' -prune)
   # preview.sh notes each stamp it builds, so a copy is still known after its build folder changed.
-  for path in "$root/build/"*.stamps; do stamps+="$(tr '\n' ' ' < "$path") "; done
+  for path in "$root/build/"*.stamps; do
+    name=${path##*/}
+    while read -r stamp; do stamps+="dev.fleetwidget.${name%.stamps}:$stamp "; done < "$path"
+  done
 
   for app in "$HOME/Applications/"*.app; do
-    id=$(key "$app" CFBundleIdentifier)
-    [[ $id == dev.fleetwidget.* ]] || continue
+    [[ $app != *[$'\n\t']* ]] || continue
+    id=$(id_of "$app")
+    [ -n "$id" ] || continue
     stamp=$(key "$app" PreviewStamp)
-    if [ "$id" != "$real_id" ] && [ -n "$stamp" ] && [[ $stamps == *" $stamp "* ]]; then
+    if [ "$id" != "$real_id" ] && [ -n "$stamp" ] && [[ $stamps == *" $id:$stamp "* ]]; then
       printf 'installed\t%s\n' "$app"
       installed+=("$app")
       ids+=("$id")
-      groups+=("$(key "$app" AppGroup)")
+      groups+=("$(group_of "$app")")
     else
       others+="$id "
     fi
@@ -91,7 +111,7 @@ scan() {
     if [[ $group == *.dev.fleetwidget.shared ]]; then
       printf 'refused\t%s\n' "$group"
     elif [[ $group == *.dev.fleetwidget.shared.* ]]; then
-      name=${group##*.dev.fleetwidget.shared.}
+      name=$(tr '[:upper:]' '[:lower:]' <<< "${group##*.dev.fleetwidget.shared.}")
       path="$HOME/Library/Group Containers/$group"
       [[ $others == *" dev.fleetwidget.$name "* ]] || ! holds_data "$path" || printf 'data\t%s\n' "$path"
     fi
