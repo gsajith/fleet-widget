@@ -36,9 +36,15 @@ private func reading(_ name: String?, in snapshot: Snapshot? = fleet) -> Reading
 @Test func thePickerListsEveryMachineAndKeepsARemovedOne() async throws {
     let query = MachineQuery(load: { smaller })
     #expect(try await query.suggestedEntities().map(\.id) == ["Studio Laptop"])
-    #expect(try await MachineQuery(load: { fleet }).suggestedEntities().map(\.id) == ["Studio Laptop", "Attic PC"])
+    #expect(try await MachineQuery(load: { fleet }).suggestedEntities().map(\.id) == ["Studio Laptop", "Attic PC", "Garage PC"])
     // Dropping the choice would turn the widget into this Mac's.
     #expect(try await query.entities(for: ["Attic PC"]).map(\.id) == ["Attic PC"])
+}
+
+@Test func aBrokenConfigIsNamedOnEveryWidget() {
+    let broken = Snapshot(takenAt: fleet.takenAt, machines: [fleet.machines[0]], problem: "\"ssh\" is missing.")
+    #expect(reading(nil, in: broken) == .problem("\"ssh\" is missing."))
+    #expect(reading("Attic PC", in: broken) == .problem("\"ssh\" is missing."))
 }
 
 /// What a widget draws and when, for a snapshot that was this many seconds old at the reload.

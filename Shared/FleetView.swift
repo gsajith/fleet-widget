@@ -12,6 +12,7 @@ struct FleetView: View {
         switch reading {
         case .machine(let machine): MachineCard(machine: machine, age: age)
         case .removed(let name): message(name, "Removed from your machines.", stamp: previewStamp)
+        case .problem(let text): message("Check config.json", text, stamp: previewStamp)
         case .none: message("No readings yet", "Open Fleet Widget to start.")
         }
     }
@@ -50,7 +51,7 @@ struct MachineCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            picture.frame(maxWidth: .infinity, maxHeight: .infinity).grey(lost)
+            picture.frame(maxWidth: .infinity, maxHeight: .infinity).grey(away)
             HStack(spacing: 6) {
                 Text(machine.name).font(size.name).fontWeight(.semibold).tracking(-0.25).minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
@@ -64,7 +65,7 @@ struct MachineCard: View {
             }
             .foregroundStyle(strong)
             .frame(height: size.nameHeight)
-            .grey(lost)
+            .grey(away)
             .padding(.top, size.pictureGap)
             detail.font(size.label).fontWeight(.medium).foregroundStyle(quiet)
                 .frame(height: size.labelHeight)
@@ -74,7 +75,7 @@ struct MachineCard: View {
                 if let vram = machine.vram { column("VRAM", vram) }
             }
             .frame(height: size.figureHeight + size.lineGap + size.lineHeight)
-            .grey(lost)
+            .grey(away)
             .padding(.top, size.figureGap)
         }
         .lineLimit(1)
@@ -97,9 +98,11 @@ struct MachineCard: View {
         }
     }
 
-    /// The quiet line under the name: the installed sizes, or how old the numbers are.
+    /// The quiet line under the name: the installed sizes, how old the numbers are, or when an offline
+    /// machine was last seen.
     private var detail: Text {
-        switch age {
+        if let seen = machine.seen() { return Text(seen) }
+        return switch age {
         case .fresh: Text(machine.sizes ?? "")
         // Counts on by itself.
         case .old(let since): Text("Updated \(Text(.currentDate, format: .reference(to: since, maxFieldCount: 1)))")
@@ -107,13 +110,14 @@ struct MachineCard: View {
         }
     }
 
-    private var lost: Bool { if case .lost = age { true } else { false } }
+    /// Offline, or lost because the app stopped.
+    private var away: Bool { if case .lost = age { true } else { !machine.online } }
 
     /// A filled dot while online and a ring while offline. The shape has to tell them apart, because
     /// the clear and tinted appearances of macOS draw everything in one color.
     private var status: some View {
         ZStack {
-            if machine.online && !lost {
+            if !away {
                 Circle().fill(.white.opacity(0.9))
                 Circle().fill(Color(red: 0.36, green: 0.8, blue: 0.52)).padding(1.25)
             } else {
@@ -175,10 +179,10 @@ enum CardSize {
 }
 
 extension View {
-    /// What a lost machine still shows, without color and faded as one picture so that nothing shows through. The line
+    /// What a machine that is away still shows, without color and faded as one picture so that nothing shows through. The line
     /// that says when it was last seen keeps its color.
-    @ViewBuilder fileprivate func grey(_ lost: Bool) -> some View {
-        if lost { compositingGroup().saturation(0).opacity(0.5) } else { self }
+    @ViewBuilder fileprivate func grey(_ away: Bool) -> some View {
+        if away { compositingGroup().saturation(0).opacity(0.5) } else { self }
     }
 }
 

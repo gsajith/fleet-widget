@@ -22,9 +22,9 @@ struct PanelTests {
 
     @Test func theClickedMachineComesFirstAndNoneIsLost() {
         let snapshot = Snapshot.demo()
-        #expect(snapshot.machines(startingWith: "Attic PC").map(\.name) == ["Attic PC", "Studio Laptop"])
-        #expect(snapshot.machines(startingWith: "Gone").map(\.name) == ["Studio Laptop", "Attic PC"])
-        #expect(snapshot.machines(startingWith: nil).map(\.name) == ["Studio Laptop", "Attic PC"])
+        #expect(snapshot.machines(startingWith: "Attic PC").map(\.name) == ["Attic PC", "Studio Laptop", "Garage PC"])
+        #expect(snapshot.machines(startingWith: "Gone").map(\.name) == ["Studio Laptop", "Attic PC", "Garage PC"])
+        #expect(snapshot.machines(startingWith: nil).map(\.name) == ["Studio Laptop", "Attic PC", "Garage PC"])
     }
 
     /// The second display sits to the left of the first and lower, so its coordinates are negative.

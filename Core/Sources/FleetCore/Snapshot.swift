@@ -5,10 +5,13 @@ public struct Snapshot: Codable, Equatable, Sendable {
     public var takenAt: Date
     /// This Mac comes first. A name is what a widget remembers its machine by.
     public var machines: [Machine]
+    /// What is wrong with the config file. Every widget shows it until the file is fixed.
+    public var problem: String?
 
-    public init(takenAt: Date, machines: [Machine]) {
+    public init(takenAt: Date, machines: [Machine], problem: String? = nil) {
         self.takenAt = takenAt
         self.machines = machines
+        self.problem = problem
     }
 
     /// Nil when there is no readable snapshot at the URL.
@@ -37,6 +40,8 @@ public struct Machine: Codable, Equatable, Sendable {
     public var vram: Memory?
     /// Open agent sessions.
     public var agents: Int?
+    /// When a remote machine last answered. Nil on this Mac, and on a machine that never did.
+    public var lastSeen: Date?
 }
 
 /// Used and installed memory in bytes. The card's percentage and size are made from these two.
@@ -87,8 +92,9 @@ extension Machine {
     public func sentence(_ age: Age = .fresh) -> String {
         let status: [String] =
             switch age {
-            case .fresh: [online ? "online" : "offline"]
-            case .old(let since): [online ? "online" : "offline", "updated at \(Age.time(since))"]
+            case _ where !online: ["offline"] + [seen()].compactMap { $0 }
+            case .fresh: ["online"]
+            case .old(let since): ["online", "updated at \(Age.time(since))"]
             case .lost(let since): ["last seen \(Age.time(since))"]
             }
         return [
@@ -100,6 +106,15 @@ extension Machine {
         ]
         .compactMap { $0 }
         .joined(separator: ", ")
+    }
+
+    /// When an offline machine last answered. After six days a weekday would be unclear, so it is a date.
+    /// Nil while online.
+    public func seen(now: Date = .now) -> String? {
+        guard !online else { return nil }
+        guard let lastSeen else { return "Not reached yet" }
+        let isThisWeek = now.timeIntervalSince(lastSeen) < 6 * 24 * 60 * 60
+        return "Last seen \(isThisWeek ? Age.time(lastSeen) : lastSeen.formatted(date: .abbreviated, time: .omitted))"
     }
 
     /// The installed sizes, as the card's quiet line. Nil when no memory could be read.
@@ -137,9 +152,15 @@ public enum Reading: Equatable, Sendable {
     case machine(Machine)
     /// The chosen machine is no longer in the snapshot.
     case removed(name: String)
+    /// The config file has to be fixed first.
+    case problem(String)
 
     /// Without a name, this Mac.
     public init(of name: String?, in snapshot: Snapshot?) {
+        if let problem = snapshot?.problem {
+            self = .problem(problem)
+            return
+        }
         guard let machines = snapshot?.machines, let thisMac = machines.first else {
             self = .none
             return
@@ -167,6 +188,10 @@ extension Snapshot {
                     ram: Memory(used: 13_100_000_000, installed: 32 * 1_073_741_824, history: demoHour(endsAt: 0.38)),
                     vram: Memory(used: 12_200_000_000, installed: 16 * 1_073_741_824, history: demoHour(endsAt: 0.71)),
                     agents: 1),
+                Machine(
+                    name: "Garage PC", kind: .desktop, online: false,
+                    ram: Memory(used: 29_400_000_000, installed: 32 * 1_073_741_824, history: demoHour(endsAt: 0.86)),
+                    lastSeen: date - 3 * 60 * 60),
             ])
     }
 

@@ -14,6 +14,10 @@ struct ScriptedRunner: CommandRunner {
         }
         return answer
     }
+
+    func start(_ executable: String, _ arguments: [String], input: String) throws -> any RunningCommand {
+        throw CocoaError(.executableNotLoadable)
+    }
 }
 
 /// Time moves only when the collector sleeps. After `until` seconds the next sleep ends the run.

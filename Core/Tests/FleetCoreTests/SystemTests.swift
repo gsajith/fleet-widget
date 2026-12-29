@@ -27,3 +27,27 @@ import Testing
     #expect(try (1...100).contains(#require(mac.ram).percent))
     #expect(mac.agents != nil)
 }
+
+/// Waits up to 10 seconds for a long command to get somewhere.
+private func eventually(_ condition: () -> Bool) async throws -> Bool {
+    for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+    return condition()
+}
+
+@Test func aLongCommandGetsItsInputAndHandsOverWholeLines() async throws {
+    let command = try SystemCommandRunner().start(
+        "/bin/sh", ["-c", "cat; printf 'half'; sleep 1; echo ' line'"], input: "it's $HOME")
+    var lines: [String] = []
+    #expect(try await eventually { lines += command.newLines(); return command.ended })
+    lines += command.newLines()
+    #expect(lines == ["it's $HOME", "half line"])
+}
+
+@Test func stoppingALongCommandEndsItsProcess() async throws {
+    let command = try SystemCommandRunner().start("/bin/sh", ["-c", "echo $$; exec sleep 300"], input: "")
+    var pid: pid_t?
+    #expect(try await eventually { pid = command.newLines().first.flatMap { pid_t($0) } ?? pid; return pid != nil })
+    #expect(!command.ended)
+    command.stop()
+    #expect(try await eventually { command.ended && kill(pid!, 0) != 0 })
+}

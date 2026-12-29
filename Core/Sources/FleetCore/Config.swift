@@ -1,0 +1,121 @@
+import Foundation
+
+/// The machines to show, from the local config file. An empty one means this Mac only.
+public struct Config: Equatable, Sendable {
+    /// A Windows PC that `ssh` can reach.
+    struct Remote: Equatable, Sendable {
+        /// What the card and the picker show.
+        var name: String
+        /// A host alias from the user's SSH config, which holds the address and the user name.
+        var ssh: String
+    }
+
+    /// What is wrong with the file, in words for the widget.
+    public struct Problem: Error, Equatable { public let text: String }
+
+    /// Shown in place of the computer name.
+    var thisMac: String?
+    var remotes: [Remote] = []
+
+    public init() {}
+
+    /// A missing file is an empty config.
+    public init(contentsOf url: URL) throws(Problem) {
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch CocoaError.fileReadNoSuchFile {
+            self.init()
+            return
+        } catch {
+            throw Problem(text: "The file cannot be read.")
+        }
+        try self.init(json: data)
+    }
+
+    init(json: Data) throws(Problem) {
+        if let field = Self.unknownField(json) { throw Problem(text: "\(field) is not a known field.") }
+        let file: File
+        do {
+            file = try JSONDecoder().decode(File.self, from: json)
+        } catch let error as DecodingError {
+            throw Problem(error)
+        } catch {
+            throw Problem(text: "The file cannot be read.")
+        }
+        if let mac = file.thisMac?.name { thisMac = try Self.name(mac, in: "thisMac") }
+        for (index, entry) in (file.machines ?? []).enumerated() {
+            let place = "machine \(index + 1)"
+            // `ssh` would take a leading dash as an option.
+            guard entry.ssh.wholeMatch(of: /[^\s-]\S*/) != nil else {
+                throw Problem(text: "\"ssh\" in \(place) is not a host alias.")
+            }
+            let name = try Self.name(entry.name ?? entry.ssh, in: place)
+            // A widget remembers its machine by name.
+            guard name != thisMac, !remotes.contains(where: { $0.name == name }) else {
+                throw Problem(text: "\"name\" in \(place) is used twice.")
+            }
+            remotes.append(Remote(name: name, ssh: entry.ssh))
+        }
+    }
+
+    /// A misspelled field, such as `"shh" in machine 2`. Decoding would pass over it.
+    private static func unknownField(_ json: Data) -> String? {
+        guard let file = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { return nil }
+        func unknown(_ object: Any?, _ known: Set<String>, _ place: String) -> String? {
+            (object as? [String: Any])?.keys.filter { !known.contains($0) }.min().map { "\"\($0)\"\(place)" }
+        }
+        if let field = unknown(file, ["thisMac", "machines"], "") { return field }
+        if let field = unknown(file["thisMac"], ["name"], " in thisMac") { return field }
+        for (index, machine) in (file["machines"] as? [Any] ?? []).enumerated() {
+            if let field = unknown(machine, ["name", "ssh"], " in machine \(index + 1)") { return field }
+        }
+        return nil
+    }
+
+    private static func name(_ text: String, in place: String) throws(Problem) -> String {
+        let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw Problem(text: "\"name\" in \(place) is empty.") }
+        return name
+    }
+
+    /// The file as it is written.
+    private struct File: Decodable {
+        struct Mac: Decodable { var name: String? }
+        struct Entry: Decodable {
+            var name: String?
+            var ssh: String
+        }
+        var thisMac: Mac?
+        var machines: [Entry]?
+    }
+}
+
+extension Config.Problem {
+    fileprivate init(_ error: DecodingError) {
+        switch error {
+        case .keyNotFound(let key, let context):
+            text = "\(Self.field(context.codingPath + [key])) is missing."
+        case .valueNotFound(_, let context):
+            text = "\(Self.field(context.codingPath)) is empty."
+        case .typeMismatch(let type, let context):
+            let wanted = type == String.self ? "text" : type is any Collection.Type && type != [String: Any].self ? "a list" : "an object"
+            text = "\(Self.field(context.codingPath)) must be \(wanted)."
+        case .dataCorrupted(let context):
+            // Foundation names the place, as in "Unexpected character around line 4, column 5."
+            let detail = (context.underlyingError as NSError?)?.userInfo[NSDebugDescriptionErrorKey] as? String
+            let place = detail?.firstMatch(of: /line \d+/).map { " Look at \($0.0)." } ?? ""
+            text = "It is not valid JSON.\(place)"
+        @unknown default:
+            text = "The file cannot be read."
+        }
+    }
+
+    /// Such as `"ssh" in machine 2`.
+    private static func field(_ path: [any CodingKey]) -> String {
+        let machine = path.compactMap(\.intValue).first.map { "machine \($0 + 1)" }
+        guard let key = path.last, key.intValue == nil else { return machine.map { $0.capitalized } ?? "The file" }
+        let parent = machine ?? path.dropLast().last?.stringValue
+        return "\"\(key.stringValue)\"" + (parent.map { " in \($0)" } ?? "")
+    }
+}
