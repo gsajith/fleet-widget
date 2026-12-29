@@ -1,0 +1,2 @@
+# Files that cannot change how the widget looks. Core is not one: it holds the demo numbers.
+run.sh
