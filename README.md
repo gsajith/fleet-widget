@@ -90,13 +90,15 @@ other people share with you. Pick one and the app connects to it as `ssh <name>`
 - You need key-based SSH to that machine first. `ssh <name>` in Terminal has to get in without a question. Put a
   different user name in your `~/.ssh/config`. A Windows PC needs what is described above.
 - Only Windows PCs give numbers so far. A Mac or a Linux machine is listed and stays offline.
-- The app connects only to machines that a widget on this Mac shows, or that the config names. When you remove the
+- The app connects only to machines that a widget on this Mac shows, or that the config names. It opens a connection to a
+  detected machine only while Tailscale is on. When you remove the
   last widget of a detected machine, the app closes its connection.
 - It reads the list once a minute with `tailscale status --json`, which changes nothing in your tailnet.
 - A machine in the config wins: it keeps its name, picture and Hermes text, and is not listed a second time when its
   alias is its Tailscale name.
 
-A detected machine that refuses the connection says what to do in place of when it was last seen:
+A detected machine that refuses the connection says what to do in place of when it was last seen. Start with
+`ssh <name>` in Terminal, whatever the widget says. If it asks or warns about the key, do what the first row says:
 
 | The widget says | What to do |
 |---|---|

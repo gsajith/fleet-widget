@@ -62,6 +62,7 @@ private final class TailnetRunner: CommandRunner {
     let status: @Sendable (TimeInterval) -> String?
     let error: String?
     let started = Mutex<[[String]]>([])
+    let startedAt = Mutex<[TimeInterval]>([])
     let stopped = Mutex<[String]>([])
     let commands = Mutex<[[String]]>([])
 
@@ -80,6 +81,7 @@ private final class TailnetRunner: CommandRunner {
 
     func start(_ executable: String, _ arguments: [String], input: String) throws -> any RunningCommand {
         started.withLock { $0.append([executable] + arguments) }
+        startedAt.withLock { $0.append(clock.now.timeIntervalSince(FakeClock.start)) }
         return Connection(runner: self, host: arguments[arguments.count - 2])
     }
 
@@ -200,9 +202,11 @@ private let allThree = status([shed, porch, cellar])
     #expect(snapshots[70]?.machines.last?.name == "shed-pc")
     // What the picker lists: the machine that a widget shows, and none of the others.
     #expect(snapshots[70]?.detected?.map(\.name) == ["shed-pc"])
-    let second = TailnetRunner(clock: FakeClock()) { _ in nil }
+    // Tailscale is off at the restart and on again a minute later. Until then no other network is asked for the name.
+    let second = TailnetRunner(clock: FakeClock(until: 60)) { $0 < 60 ? nil : allThree }
     let after = try await run(second, saved: snapshots[70]) { _ in ["shed-pc"] }
-    #expect(second.hosts == ["shed-pc"])
+    #expect(second.startedAt.withLock { $0 } == [60])
+    #expect(after[55]?.machines.last?.name == "shed-pc")
     #expect(after[0]?.machines.last?.ram?.installedGB == 32)
 }
 

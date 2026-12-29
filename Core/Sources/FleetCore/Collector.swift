@@ -41,7 +41,7 @@ public struct Collector: Sendable {
 
     /// `problem` is what is wrong with the config file. Without `pictures` no machine has its own.
     /// `picks` gives the names that placed widgets have picked, or nil while macOS does not say. A detected machine is
-    /// contacted only while it is one of them.
+    /// contacted only while it is one of them and Tailscale is on.
     public init(
         runner: any CommandRunner, clock: any CollectorClock, config: Config = Config(),
         problem: Config.Problem? = nil, pictures: MachinePictures? = nil, files: MacFiles = .real,
@@ -126,7 +126,8 @@ public struct Collector: Sendable {
                     if remote.detected, picks == nil || !shown.contains(where: { $0.name == remote.name }) { remotes[index].stop() }
                     // One that no widget shows is kept here, so its figures are back when it is picked again.
                     guard !remote.detected || shown.contains(where: { $0.name == remote.name }) else { continue }
-                    machines.append(remotes[index].sample(at: takenAt, connects: !remote.detected || picks != nil))
+                    // Without Tailscale another network would be asked for the name.
+                    machines.append(remotes[index].sample(at: takenAt, connects: !remote.detected || picks != nil && detected != nil))
                 }
                 for (index, machine) in machines.enumerated() {
                     for figure in figures {
