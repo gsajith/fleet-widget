@@ -129,3 +129,34 @@ private func samples(over seconds: TimeInterval, readTime: TimeInterval = 0) asy
     let reloads = await samples(over: 2 * 60 * 60).filter(\.reload).map(\.second)
     #expect(reloads == [0, 1800, 3600, 5400, 7200])
 }
+
+@Test func asksAgainAtTheNextSampleWhenTheSnapshotCouldNotBeSaved() async {
+    var requests: [Bool] = []
+    await Collector(runner: ScriptedRunner(answers: healthy), clock: FakeClock(until: 10))
+        .run { _, reload in
+            requests.append(reload)
+            if requests.count == 1 { throw CocoaError(.fileWriteOutOfSpace) }
+        }
+    #expect(requests == [true, true, false])
+}
+
+@Test func aClockSetBackDoesNotStopTheReloads() async {
+    let clock = FakeClock(until: 10)
+    var requests: [Bool] = []
+    await Collector(runner: ScriptedRunner(answers: healthy), clock: clock)
+        .run { _, reload in
+            requests.append(reload)
+            if requests.count == 1 { clock.advance(by: -86400) }
+            if requests.count == 3 { withUnsafeCurrentTask { $0?.cancel() } }
+        }
+    #expect(requests == [true, true, false])
+}
+
+@Test func theSavedSnapshotHoldsNoAgentNames() async throws {
+    var answers = healthy
+    answers["ps"] = "111 1 /opt/secret-folder/claude\n"
+    let saved = String(decoding: try JSONEncoder().encode(await firstSnapshot(answers)), as: UTF8.self)
+    #expect(saved.contains("\"agents\":1"))
+    #expect(!saved.contains("claude"))
+    #expect(!saved.contains("secret-folder"))
+}

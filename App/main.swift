@@ -11,12 +11,12 @@ import WidgetKit
 let log = Logger(subsystem: "dev.fleetwidget.app", category: "app")
 let app = NSApplication.shared
 
-func save(_ snapshot: Snapshot, reloadWidget: Bool) {
+func save(_ snapshot: Snapshot, reloadWidget: Bool) throws {
     do {
         try snapshot.write(to: SnapshotFile.url)
     } catch {
         log.error("Could not save the snapshot: \(error)")
-        return
+        throw error
     }
     if reloadWidget { WidgetCenter.shared.reloadAllTimelines() }
 }
@@ -34,11 +34,11 @@ if let folder = UserDefaults.standard.string(forKey: "screenshots") {
         exit(1)
     }
 } else if UserDefaults.standard.bool(forKey: "demo") {
-    save(.demo(), reloadWidget: true)
+    try? save(.demo(), reloadWidget: true)
 } else {
     Task {
         await Collector(runner: SystemCommandRunner(), clock: SystemClock())
-            .run { save($0, reloadWidget: $1) }
+            .run { try save($0, reloadWidget: $1) }
     }
 }
 app.run()

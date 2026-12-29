@@ -27,10 +27,11 @@ public struct Collector: Sendable {
     }
 
     /// Hands over each new snapshot, and whether to ask for a widget reload with it.
+    /// When `deliver` throws, the snapshot was not saved and the reload is asked for again.
     /// Runs until its task is cancelled.
     public func run(
         isolation: isolated (any Actor)? = #isolation,
-        _ deliver: (Snapshot, _ reloadWidget: Bool) -> Void
+        _ deliver: (Snapshot, _ reloadWidget: Bool) throws -> Void
     ) async {
         var lastReload: Date?
         repeat {
@@ -38,10 +39,13 @@ public struct Collector: Sendable {
             let machine = await ThisMac(runner: runner).sample()
             let snapshot = Snapshot(takenAt: clock.now, machines: [machine])
             let reload = lastReload.map {
-                snapshot.takenAt.timeIntervalSince($0) >= Self.widgetReloadInterval
+                // Either direction, so a clock set back does not stop the reloads.
+                abs(snapshot.takenAt.timeIntervalSince($0)) >= Self.widgetReloadInterval
             } ?? true
-            if reload { lastReload = snapshot.takenAt }
-            deliver(snapshot, reload)
+            do {
+                try deliver(snapshot, reload)
+                if reload { lastReload = snapshot.takenAt }
+            } catch {}
 
             // The time spent reading comes off the wait. The upper bound covers a clock set back.
             let spent = clock.now.timeIntervalSince(started)
