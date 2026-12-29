@@ -14,6 +14,8 @@ private final class Remote: CommandRunner {
     let sample: String
     /// Without, the shell prints something that names no system.
     let answersTheQuestion: Bool
+    /// Whether `ssh` itself does not start.
+    let startsFail = Mutex(false)
     let commands = Mutex<[(at: TimeInterval, command: String, input: String)]>([])
 
     init(until end: TimeInterval, sample: String = "ram 4194304 16777216 17179869184", answersTheQuestion: Bool = true, system: @escaping @Sendable (TimeInterval) -> RemoteSystem?) {
@@ -25,6 +27,7 @@ private final class Remote: CommandRunner {
     }
 
     func start(_ executable: String, _ arguments: [String], input: String) throws -> any RunningCommand {
+        if startsFail.withLock({ $0 }) { throw CocoaError(.executableNotLoadable) }
         let now = clock.now.timeIntervalSince(FakeClock.start)
         commands.withLock { $0.append((now, arguments.last!, input)) }
         let running = system(now)
@@ -111,6 +114,15 @@ func aPCNeverGetsTheCommandForAMacOrLinux(os: String?) async throws {
     // Read, stopped, asked, and asked again because the answer could not be used right away.
     let (question, probe) = (RemoteSystem.question, RemoteSystem.linux.command)
     #expect(remote.commands.withLock { $0.map(\.command) } == [question, probe, question, question, probe])
+
+    let late = Remote(until: 60) { _ in .linux }
+    machine = RemotePC(Config.Remote(name: "shed-box", ssh: "shed-box"), agentNames: ["claude", "codex"], runner: late, saved: nil)
+    for fails in [false, true, true, false, false] {
+        late.startsFail.withLock { $0 = fails }
+        _ = machine.sample(at: late.clock.now)
+        try await late.clock.sleep(for: 5)
+    }
+    #expect(late.commands.withLock { $0.map(\.command) } == [question, question, probe])
 }
 
 @Test func theConfigTakesTheSystemInAnyCase() throws {

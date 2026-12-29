@@ -233,8 +233,7 @@ struct RemotePC {
                     retryAt = now + Self.retryDelays.upperBound
                 } else {
                     problem = nil
-                    // Without a connection right away, a Mac or Linux has to answer again.
-                    system = connects || found == .windows ? found : nil
+                    system = found
                     retryAt = now
                 }
             } else if connection.ended || !isRecent(heard, at: now) {
@@ -255,6 +254,8 @@ struct RemotePC {
             gaveSample = false
             heard = now
         }
+        // An answer serves only the connection right after it, also when that one may not open or `ssh` does not start.
+        if connection == nil, system != .windows { system = nil }
         return Machine(
             name: remote.name, kind: kind, online: lastSeen.map { isRecent($0, at: now) } ?? false,
             ram: ram, vram: vram, agents: agents, lastSeen: lastSeen,
