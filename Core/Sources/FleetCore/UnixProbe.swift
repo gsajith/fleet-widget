@@ -6,8 +6,8 @@ import Foundation
 /// `sh` reads its script from the input line by line. The braces make it read all of it before it starts, and then nothing
 /// there can take the input. Only folders of the system are in the PATH, the last one that of NixOS.
 ///
-/// A lost connection closes the output. The next print then fails, at most about 5 seconds later, and the loop ends. Every turn
-/// prints once, with all of its lines, so the app never gets half a sample.
+/// The remote `sshd` closes the output when its connection ends. The next print then fails, at most about 5 seconds later, and
+/// the loop ends. A connection that drops without a word ends only when that `sshd` gives up on it. Every turn prints once, with all of its lines, so the app never gets half a sample.
 ///
 /// `agentNames` and `hermes` go in as octal numbers, so no shell reads them as code. From there on they are in the
 /// environment and in no command line, where the search for Hermes would find its own text.
@@ -77,8 +77,9 @@ private let linuxFigures = #"""
     """#
 
 /// Prints "names" and "agents" as `RemotePC.writeAgents` describes them, for the one list a Mac or Linux has. The list
-/// holds the agents, Hermes and what started them, and always process 1, so a long list of processes is no problem. It is
-/// missing when a list could not be read.
+/// holds the agents, Hermes and what started them, and always process 1 and the probe itself, so a long list of processes is no
+/// problem. One of the two is there also on a Linux that hides the processes of others. The list is missing when it could not
+/// be read.
 ///
 /// `find_agents` prints that list, a "|" and the processes of the agents. `read_record` prints the name and the folder in Claude
 /// Code's record, a line each, and nothing when the record is broken. Both work on bytes. A character is several in UTF-8,
@@ -103,7 +104,7 @@ private let agentLines = #"""
       }
       END {
         if (hermes != "" && !read) exit
-        keep[1] = 1
+        keep[1] = 1; keep[ENVIRON["own"]] = 1
         for (i = 1; i <= last; i++) {
           pid = order[i]
           if (pid in is_hermes && !started_by_own(pid)) program[pid] = ":hermes"

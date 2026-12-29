@@ -166,8 +166,9 @@ struct RemotePC {
     private var system: RemoteSystem?
     /// While the open connection asks, the lines it printed.
     private var answer: [String]?
-    /// Whether it gave a sample since the app started. Until then a connection that ends may have had the wrong probe.
-    private var hasAnswered = false
+    /// Whether the open connection gave a sample. One that ends without may have had the wrong probe: a machine can hold two
+    /// systems, and the config can name the wrong one.
+    private var gaveSample = false
     private var problem: String?
 
     /// `saved` is this PC in the last snapshot, so "last seen" survives a restart of the app.
@@ -210,7 +211,7 @@ struct RemotePC {
                 if let seconds = lines.compactMap({ Self.number($0, after: "up") }).last { uptime = seconds }
                 lastSeen = now
                 heard = now
-                hasAnswered = true
+                gaveSample = true
                 delay = Self.retryDelays.lowerBound
             }
             // Only the probes for a Mac and Linux print it.
@@ -230,7 +231,7 @@ struct RemotePC {
             } else if connection.ended || !isRecent(heard, at: now) {
                 connection.stop()
                 self.connection = nil
-                if !hasAnswered { system = nil }
+                if !gaveSample { system = nil }
                 retryAt = now + delay
                 delay = min(delay * 2, Self.retryDelays.upperBound)
             }
@@ -241,6 +242,7 @@ struct RemotePC {
             connection = try? runner.start(
                 "/usr/bin/ssh", Self.arguments(for: remote.ssh, command: system?.command ?? RemoteSystem.question), input: input)
             answer = system == nil ? [] : nil
+            gaveSample = false
             heard = now
         }
         return Machine(

@@ -25,17 +25,26 @@ private final class Remote: CommandRunner {
     func start(_ executable: String, _ arguments: [String], input: String) throws -> any RunningCommand {
         let now = clock.now.timeIntervalSince(FakeClock.start)
         commands.withLock { $0.append((now, arguments.last!, input)) }
-        guard let system = system(now) else { return Printed(lines: [], ended: true) }
-        if arguments.last == RemoteSystem.question { return Printed(lines: answers[system]!, ended: true) }
+        let running = system(now)
+        if arguments.last == RemoteSystem.question { return Answer(lines: running.map { answers[$0]! } ?? []) }
         // Each probe ends at once on a system that is not its own.
-        let fits = input == system.probe(agentNames: ["claude", "codex"], hermes: nil)
-        return Printed(lines: fits ? sample.components(separatedBy: "\n") : [], ended: !fits)
+        let fits = running.map { input == $0.probe(agentNames: ["claude", "codex"], hermes: nil) } ?? false
+        return Probe(remote: self, system: fits ? running : nil)
     }
 
-    private struct Printed: RunningCommand {
+    private struct Answer: RunningCommand {
         let lines: [String]
-        let ended: Bool
+        var ended: Bool { true }
         func newLines() -> [String] { lines }
+        func stop() {}
+    }
+
+    /// Prints for as long as the machine runs the system it was started on.
+    private struct Probe: RunningCommand {
+        let remote: Remote
+        let system: RemoteSystem?
+        var ended: Bool { system == nil || remote.system(remote.clock.now.timeIntervalSince(FakeClock.start)) != system }
+        func newLines() -> [String] { ended ? [] : remote.sample.components(separatedBy: "\n") }
         func stop() {}
     }
 }
@@ -102,12 +111,23 @@ func aWrongSystemInTheConfigShowsOnThatMachineOnly(wanted: RemoteSystem, found: 
     #expect(machines[200]?.online == true && machines[200]?.problem == nil)
 }
 
-@Test func anUnreachableMachineIsAskedUntilItAnswersAndThenNoMore() async throws {
-    let remote = Remote(until: 400) { (50..<100).contains($0) || $0 > 300 ? .linux : nil }
+/// It is asked again only after a connection that gave nothing.
+@Test func anUnreachableMachineIsAskedUntilItAnswers() async throws {
+    let remote = Remote(until: 130) { (50..<90).contains($0) || $0 > 90 ? .linux : nil }
     let machines = try await run(remote)
-    let asked = remote.commands.withLock { $0.filter { $0.command == RemoteSystem.question }.map(\.at) }
-    #expect(asked == [0, 10, 25, 50])
-    #expect(machines[400]?.online == true)
+    // The answer of second 50 is there at 55, and the connection breaks at 90.
+    #expect(remote.commands.withLock { $0.map(\.at) } == [0, 10, 25, 50, 55, 95])
+    #expect(remote.commands.withLock { $0.map(\.command) }.suffix(3) == [RemoteSystem.question, "exec /bin/sh", "exec /bin/sh"])
+    #expect(machines[130]?.online == true)
+}
+
+@Test(arguments: [nil, "windows"])
+func aRestartIntoTheOtherSystemIsNoticed(os: String?) async throws {
+    let remote = Remote(until: 200) { $0 < 60 ? .windows : $0 < 80 ? nil : .linux }
+    let machines = try await run(remote, os: os)
+    #expect(machines[55]?.online == true)
+    #expect(machines[200]?.online == (os == nil))
+    #expect(machines[200]?.problem == os.map { _ in "\"os\" of Shed Box is \"windows\", but it runs Linux." })
 }
 
 @Test func anAnswerThatBreaksOffDecidesNothing() {

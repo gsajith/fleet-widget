@@ -30,13 +30,14 @@ private final class PCRunner: CommandRunner {
 
     func start(_ executable: String, _ arguments: [String], input: String) throws -> any RunningCommand {
         starts.withLock { $0.append((seconds, [executable] + arguments, input)) }
-        return Connection(pc: self)
+        return Connection(pc: self, line: arguments.last == RemoteSystem.question ? "fleet-system ~ /*" : line)
     }
 
     private final class Connection: RunningCommand {
         let pc: PCRunner
-        init(pc: PCRunner) { self.pc = pc }
-        func newLines() -> [String] { pc.up(pc.seconds) ? pc.line.components(separatedBy: "\n") : [] }
+        let line: String
+        init(pc: PCRunner, line: String) { (self.pc, self.line) = (pc, line) }
+        func newLines() -> [String] { pc.up(pc.seconds) ? line.components(separatedBy: "\n") : [] }
         var ended: Bool { !pc.hangs && !pc.up(pc.seconds) }
         func stop() { pc.stops.withLock { $0 += 1 } }
     }

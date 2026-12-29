@@ -236,6 +236,13 @@ func eachAgentOnAMacIsNamedByItsRecordAndElseItsFolder(shell: String) async thro
     #expect(try await machine(try probe(.linux, files: linux(ps: noArguments)), .linux).agents == 2)
 }
 
+/// Such as a Linux with `hidepid`, where the list starts with the login's own processes.
+@Test func withoutTheProcessesOfOthersTheCountStays() async throws {
+    let list = "#!/bin/sh\necho \"$own 5 S sh\"; echo \"99 $own R ps\""
+    #expect(try await machine(try probe(.linux, files: linux(ps: list)), .linux).agents == 0)
+    #expect(try await machine(try probe(.linux, files: linux(ps: list + "; echo '20 5 S claude'")), .linux).agents == 1)
+}
+
 /// The config's texts reach the real shell. None of them runs, and each still finds its process.
 @Test(arguments: shells)
 func theConfigIsOnlyData(shell: String) async throws {
