@@ -74,7 +74,7 @@ a failed try.
 
 ## Open at login and Quit
 
-The gear on the panel's large card holds both. Command-comma opens its menu from the keyboard.
+Right-click or Control-click the panel for both. VoiceOver lists them as actions on the panel's cards.
 
 - **Open at login** is turned on the first time the app runs. The checkmark is what macOS reports, so
   turning it off under Login Items in System Settings turns it off here too. macOS then only lets you
@@ -84,7 +84,7 @@ The gear on the panel's large card holds both. Command-comma opens its menu from
 
 ## Remove it
 
-1. Turn off Open at login in the gear's menu, then choose Quit Fleet Widget.
+1. Turn off Open at login in the panel's right-click menu, then choose Quit Fleet Widget.
 2. Remove the widgets: right-click each one and choose Remove Widget.
 3. Delete the app, your config and its data. `ABCDE12345` stands for your team identifier.
 
@@ -104,7 +104,7 @@ without one it takes the number the branch name starts with. The first time, add
 again: it says "ready" once a placed widget of the copy shows the new build. It reads the widget's VoiceOver text, not its pixels, which needs the
 Accessibility permission for your terminal. A widget in Notification Center can only be read while it
 is open. `./run.sh preview --remove` removes the copy, its data and its login item.
-A copy turns on Open at login only from its gear, or when started with `-firstRun YES`.
+A copy turns on Open at login only from its panel's menu, or when started with `-firstRun YES`.
 `./run.sh preview --snapshot <file>` shows the machines of a saved snapshot in place of the made-up
 ones, such as a short line or a gap. A snapshot is the `snapshot.json` the app keeps in its group
 container. `--once` saves one time and quits the copy, so the widget can be watched as its numbers get
