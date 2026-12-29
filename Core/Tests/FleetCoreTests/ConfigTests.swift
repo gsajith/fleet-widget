@@ -28,6 +28,12 @@ private func problem(_ json: String) -> String? {
     #expect(try Config(json: Data(#"{"agents": ["made-up-agent"]}"#.utf8)).agentNames == ["made-up-agent"])
 }
 
+@Test func detectionIsOnUnlessTheFileTurnsItOff() throws {
+    #expect(try Config(json: Data("{}".utf8)).detect)
+    #expect(try !Config(json: Data(#"{"detect": false}"#.utf8)).detect)
+    #expect(problem(#"{"detect": "no"}"#) == "\"detect\" must be true or false.")
+}
+
 @Test func aFileThatCannotBeReadIsAProblem() {
     #expect(throws: Config.Problem(text: "The file cannot be read.")) { try Config(contentsOf: URL(filePath: "/tmp")) }
 }

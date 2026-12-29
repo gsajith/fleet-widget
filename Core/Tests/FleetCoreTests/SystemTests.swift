@@ -19,9 +19,19 @@ import Testing
     }
 }
 
+/// Such as a script that runs the real command: that one holds the output open after the script is gone.
+@Test func aCommandThatHangsBehindAScriptIsStopped() async {
+    let started = ContinuousClock.now
+    await #expect(throws: (any Error).self) {
+        try await SystemCommandRunner(timeout: 0.2).run("/bin/sh", ["-c", "sleep 150; echo"])
+    }
+    #expect(ContinuousClock.now - started < .seconds(140))
+}
+
 @Test func readsTheMacItRunsOn() async throws {
     var snapshots: [Snapshot] = []
-    await Collector(runner: SystemCommandRunner(), clock: FakeClock())
+    // Without detection, which would ask the real Tailscale.
+    await Collector(runner: SystemCommandRunner(), clock: FakeClock(), config: try Config(json: Data(#"{"detect": false}"#.utf8)))
         .run { snapshots.append($0) }
     let mac = try #require(snapshots.first?.machines.first)
     #expect(try (1...100).contains(#require(mac.ram).percent))
@@ -41,6 +51,15 @@ private func eventually(_ condition: () -> Bool) async throws -> Bool {
     #expect(try await eventually { lines += command.newLines(); return command.ended })
     lines += command.newLines()
     #expect(lines == ["it's $HOME", "half line"])
+}
+
+/// `ssh` says there why it could not connect. Only the end is kept.
+@Test func aLongCommandHandsOverTheEndOfItsErrors() async throws {
+    let command = try SystemCommandRunner().start(
+        "/bin/sh", ["-c", "seq 1 20000 >&2; echo 'Host key verification failed.' >&2; echo out"], input: "")
+    #expect(try await eventually { command.ended && command.errors.hasSuffix("Host key verification failed.\n") })
+    #expect(command.errors.utf8.count == 4096)
+    #expect(command.newLines() == ["out"])
 }
 
 @Test func stoppingALongCommandEndsItsProcess() async throws {

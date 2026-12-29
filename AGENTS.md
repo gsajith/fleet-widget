@@ -137,6 +137,11 @@ to add it later, go on and name it as open at the end. Offer steps 6 and 7, and 
 
 The app reads Windows PCs over SSH. There is no reader for a Linux machine or another Mac.
 
+When Tailscale runs on this Mac, a PC of the same tailnet needs no config file: Edit "Fleet Widget" lists it by its
+Tailscale name. It still needs key-based SSH, so run the `ssh` check below with that name. When it passes, skip the
+config and have them pick the PC. Write the config for a PC outside the tailnet, another name on the
+widget, or a Hermes. Tailnet names are private too, so keep them out of what you report.
+
 > **Ask the person**: "Do you want to add a Windows PC? If so, tell me its alias in `~/.ssh/config`, the name you
 > want on the widget, and whether Hermes runs on it. If it does, tell me a text from its process name or command
 > line that no other process has. The PC needs Windows' OpenSSH server, and a login with a
@@ -247,6 +252,13 @@ checkout or worktree registered its own copy. `scripts/cleanup.sh` lists what th
 **The background is flat and not glass.** The glass comes from a WidgetKit call that Apple does not document.
 A macOS update can remove it, and the widget then draws a plain background. This is expected, and nothing
 in the setup is wrong.
+
+**A widget says "Check its host key", "Needs an SSH key" or "Turn on SSH server".** The machine
+came from Tailscale and the connection failed. The [README](README.md#pick-a-machine-from-tailscale) says what each one needs. The app
+tries again by itself.
+
+**The list in Edit Widget holds no Tailscale machines.** `tailscale status` has to list them on this Mac, and the
+config must not have `"detect": false`. The app looks once a minute.
 
 **A PC stays offline.** Run the `ssh` check of step 6 and fix what it names. The app tries again by itself,
 at most 60 seconds after a failed try. A changed alias in the config needs a restart of the app.

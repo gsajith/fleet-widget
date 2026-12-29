@@ -145,7 +145,7 @@ struct RemotePC {
         [Console]::Out.WriteLine($line) } catch { [Console]::Out.WriteLine('agents') } }
         """#
 
-    private let remote: Config.Remote
+    let remote: Config.Remote
     private let agentNames: Set<String>
     private let runner: any CommandRunner
     private var connection: (any RunningCommand)?
@@ -164,6 +164,8 @@ struct RemotePC {
     private var uptime: Int?
     private var vram: Memory?
     private var lastSeen: Date?
+    /// Why the last connection failed, as what to do about it.
+    private var fix: String?
 
     /// `saved` is this PC in the last snapshot, so "last seen" survives a restart of the app.
     init(_ remote: Config.Remote, agentNames: Set<String>, runner: any CommandRunner, saved: Machine?) {
@@ -179,7 +181,8 @@ struct RemotePC {
         lastSeen = saved?.lastSeen
     }
 
-    mutating func sample(at now: Date) -> Machine {
+    /// `connects` is whether it may open a connection.
+    mutating func sample(at now: Date, connects: Bool = true) -> Machine {
         if let connection {
             let lines = connection.newLines()
             if let line = lines.last(where: { $0.hasPrefix("agents") }) {
@@ -195,26 +198,43 @@ struct RemotePC {
                 if let bytes = lines.compactMap({ Self.number($0, after: "disk") }).last { diskFreeGB = bytes / 1_073_741_824 }
                 if let seconds = lines.compactMap({ Self.number($0, after: "up") }).last { uptime = seconds }
                 lastSeen = now
+                fix = nil
                 heard = now
                 delay = Self.retryDelays.lowerBound
             }
             if connection.ended || !isRecent(heard, at: now) {
-                connection.stop()
-                self.connection = nil
+                if remote.detected { fix = Self.fix(for: connection.errors) }
+                stop()
                 retryAt = now + delay
                 delay = min(delay * 2, Self.retryDelays.upperBound)
             }
         }
         // The second test covers a clock set back.
-        if connection == nil, now >= retryAt || retryAt > now + Self.retryDelays.upperBound {
+        if connects, connection == nil, now >= retryAt || retryAt > now + Self.retryDelays.upperBound {
             connection = try? runner.start("/usr/bin/ssh", Self.arguments(for: remote.ssh), input: Self.probe(agentNames: agentNames, hermes: remote.hermes))
             heard = now
         }
         return Machine(
             name: remote.name, kind: .desktop, online: lastSeen.map { isRecent($0, at: now) } ?? false,
             ram: ram, vram: vram, agents: agents, lastSeen: lastSeen,
-            diskFreeGB: diskFreeGB, ramInUse: ramInUse, uptime: uptime,
+            diskFreeGB: diskFreeGB, ramInUse: ramInUse, uptime: uptime, fix: fix,
             agentNames: sessions?.map { $0.agent.pid.flatMap { [list = $0.list] in names["\(list) \($0)"] } ?? $0.agent.program.replacing(/\.exe$/, with: "") })
+    }
+
+    /// Ends the connection.
+    mutating func stop() {
+        connection?.stop()
+        connection = nil
+    }
+
+    /// What a person has to do before `ssh` gets in. Nil when it is something else, such as a machine that is off.
+    private static func fix(for errors: String) -> String? {
+        // The same words for an unknown and for a changed key: the other side can write to this text too, and must not
+        // choose between advice to trust it and a warning.
+        if errors.contains("Host key verification failed") { return "Check its host key" }
+        if errors.contains("Permission denied (") || errors.contains("Too many authentication failures") { return "Needs an SSH key" }
+        if errors.contains("Connection refused") { return "Turn on SSH server" }
+        return nil
     }
 
     private func isRecent(_ date: Date, at now: Date) -> Bool {

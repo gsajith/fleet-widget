@@ -65,6 +65,7 @@ the commands this app runs inside WSL run from an elevated session.
 | `thisMac.hermes`, `machines[].hermes` | Text in the name or command line of that machine's Hermes process, in upper or lower case. All processes that hold it count as one agent, with what they started, so pick a text that no other process has. On a PC it is looked for in Windows, not inside WSL. Optional |
 | `machines[].ssh` | A host alias from your `~/.ssh/config`, which keeps the address and user name |
 | `machines[].name` | Shown on the card. Optional, the alias without it |
+| `detect` | `false` keeps the machines that Tailscale knows out of the list. Optional |
 | `agents` | The program names that count as an agent, on every machine. Optional, `["claude", "codex"]` without it |
 
 Each name is used once: a widget remembers its machine by name, so pick the machine again after a
@@ -79,6 +80,31 @@ does not answer, the card shows no agent count. The script ends when the
 connection does, and the connection ends when the app does. A PC that gave no sample for 30 seconds
 turns grey and says when it was last seen. The app keeps trying it, and waits at most 60 seconds after
 a failed try.
+
+### Pick a machine from Tailscale
+
+When Tailscale runs on this Mac and is signed in, the list in Edit "Fleet Widget" also holds the other Windows, Mac and Linux
+computers of your tailnet, by their Tailscale name. Phones and tablets are left out, and so are machines that
+other people share with you. Pick one and the app connects to it as `ssh <name>` would.
+
+- You need key-based SSH to that machine first. `ssh <name>` in Terminal has to get in without a question. Put a
+  different user name in your `~/.ssh/config`. A Windows PC needs what is described above.
+- Only Windows PCs give numbers so far. A Mac or a Linux machine is listed and stays offline.
+- The app connects only to machines that a widget on this Mac shows, or that the config names. It opens a connection to a
+  detected machine only when Tailscale was on at the last look, at most a minute ago. When you remove the
+  last widget of a detected machine, the app closes its connection.
+- It reads the list once a minute with `tailscale status --json`, which changes nothing in your tailnet.
+- A machine in the config wins: it keeps its name, picture and Hermes text, and is not listed a second time when its
+  alias is its Tailscale name.
+
+A detected machine that refuses the connection says what to do in place of when it was last seen. Start with
+`ssh <name>` in Terminal, whatever the widget says. If it asks or warns about the key, do what the first row says:
+
+| The widget says | What to do |
+|---|---|
+| Check its host key | Run `ssh <name>` in Terminal. For a new key, compare the fingerprint with the machine's own and answer yes only if they match. If SSH warns that the key has changed, stop: the machine was set up again, or another one answers in its place. Find out which first |
+| Needs an SSH key | The machine refused the login. Put your public key on it, and check the user name in `~/.ssh/config` |
+| Turn on SSH server | The machine is up and nothing answers on its SSH port |
 
 ### Use your own pictures
 

@@ -50,7 +50,7 @@ worktree, and `--stale --remove` unregisters them.
 | `Core` | A Swift package with no UI: reads the machine and sets the pace |
 | `App` | The background app: runs the core, saves the snapshot and shows the panel |
 | `Widget` | The widget extension: picks one machine from the snapshot |
-| `Shared` | The view, the machine drawings and the location of the saved files, used by both |
+| `Shared` | The view, the machine drawings, the picker and the location of the saved files, used by both |
 | `Glass` | A hand-written declaration of the WidgetKit call for the glass background |
 
 The glass background uses a WidgetKit call that Apple does not document, so a macOS update can remove

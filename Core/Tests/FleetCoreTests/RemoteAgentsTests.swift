@@ -19,6 +19,7 @@ private final class Printer: CommandRunner {
     private struct Connection: RunningCommand {
         let printer: Printer
         func newLines() -> [String] { printer.answers.withLock { $0.count > 1 ? $0.removeFirst() : $0[0] } }
+        var errors: String { "" }
         var ended: Bool { false }
         func stop() {}
     }

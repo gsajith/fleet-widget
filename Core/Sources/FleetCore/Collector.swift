@@ -12,6 +12,8 @@ public protocol CommandRunner: Sendable {
 public protocol RunningCommand: Sendable {
     /// The whole lines printed since the last call.
     func newLines() -> [String]
+    /// The end of what it printed on standard error. For matching only: a remote machine can write there too.
+    var errors: String { get }
     var ended: Bool { get }
     func stop()
 }
@@ -26,6 +28,8 @@ public protocol CollectorClock: Sendable {
 public struct Collector: Sendable {
     /// Seconds between two samples.
     public static let sampleInterval: TimeInterval = 5
+    /// Seconds between two looks at the tailnet.
+    static let detectInterval: TimeInterval = 60
 
     private let runner: any CommandRunner
     private let clock: any CollectorClock
@@ -33,11 +37,15 @@ public struct Collector: Sendable {
     private let config: Config
     private let problem: Config.Problem?
     private let pictures: MachinePictures?
+    private let picks: @Sendable () -> Set<String>?
 
     /// `problem` is what is wrong with the config file. Without `pictures` no machine has its own.
+    /// `picks` gives the names that placed widgets have picked, or nil while macOS does not say. A detected machine is
+    /// contacted only while it is one of them and Tailscale is on.
     public init(
         runner: any CommandRunner, clock: any CollectorClock, config: Config = Config(),
-        problem: Config.Problem? = nil, pictures: MachinePictures? = nil, files: MacFiles = .real
+        problem: Config.Problem? = nil, pictures: MachinePictures? = nil, files: MacFiles = .real,
+        picks: @escaping @Sendable () -> Set<String>? = { nil }
     ) {
         self.runner = runner
         self.clock = clock
@@ -45,6 +53,7 @@ public struct Collector: Sendable {
         self.config = config
         self.problem = problem
         self.pictures = pictures
+        self.picks = picks
     }
 
     /// Hands over each new snapshot. The lines of the last hour and the times a PC was last seen go on
@@ -76,6 +85,12 @@ public struct Collector: Sendable {
         }
         var pictures = pictures
         var last = earlier
+        // Only an answer without it removes a detected machine: from Tailscale, or from macOS about the picks. While one
+        // of them does not answer it stays as it was last shown, also in the last run. A saved name goes through the
+        // same check as a new one.
+        var detected: [Detected]?
+        var known = (earlier?.detected ?? []).compactMap { Detected(name: $0.name, system: $0.system) }
+        var detectAt = Date.distantPast
         repeat {
             let started = clock.now
             var mac = await ThisMac(runner: runner, files: files, agentNames: config.agentNames, hermes: config.hermes).sample(at: started)
@@ -87,8 +102,33 @@ public struct Collector: Sendable {
                 broken.problem = problem
                 deliver(broken)
             } else {
+                if config.detect, takenAt >= detectAt || detectAt > takenAt + Self.detectInterval {
+                    detected = await Tailnet.computers(runner: runner)
+                    known = detected ?? known
+                    detectAt = takenAt + Self.detectInterval
+                }
+                // The config wins, and a name is used once.
+                let isFree = { (one: Detected) in
+                    config.detect && one.name.lowercased() != mac.name.lowercased() && !config.remotes.contains(where: one.isNamed)
+                }
+                let picks = picks()
+                let wanted = picks ?? Set((last?.machines ?? []).dropFirst().map(\.name))
+                let shown = known.filter { isFree($0) && wanted.contains($0.name) }
+                for name in shown.map(\.name) where !remotes.contains(where: { $0.remote.name == name }) {
+                    remotes.append(
+                        RemotePC(
+                            Config.Remote(name: name, ssh: name, detected: true), agentNames: config.agentNames, runner: runner,
+                            saved: last?.machines.dropFirst().first { $0.name == name }))
+                }
                 var machines = [mac]
-                for index in remotes.indices { machines.append(remotes[index].sample(at: takenAt)) }
+                for index in remotes.indices {
+                    let remote = remotes[index].remote
+                    if remote.detected, picks == nil || !shown.contains(where: { $0.name == remote.name }) { remotes[index].stop() }
+                    // One that no widget shows is kept here, so its figures are back when it is picked again.
+                    guard !remote.detected || shown.contains(where: { $0.name == remote.name }) else { continue }
+                    // Without Tailscale another network would be asked for the name.
+                    machines.append(remotes[index].sample(at: takenAt, connects: !remote.detected || picks != nil && detected != nil))
+                }
                 for (index, machine) in machines.enumerated() {
                     for figure in figures {
                         guard let memory = machine[keyPath: figure.path] else { continue }
@@ -103,7 +143,9 @@ public struct Collector: Sendable {
                 }
                 let copies = await pictures?.update(for: machines.map(\.name)) ?? [:]
                 for index in machines.indices { machines[index].picture = copies[machines[index].name] }
-                let snapshot = Snapshot(takenAt: takenAt, machines: machines)
+                // Without Tailscale the picker keeps the machines that widgets show, and a restart knows them again.
+                let snapshot = Snapshot(
+                    takenAt: takenAt, machines: machines, detected: detected?.filter(isFree) ?? (shown.isEmpty ? nil : shown))
                 last = snapshot
                 deliver(snapshot)
             }
