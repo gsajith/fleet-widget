@@ -143,6 +143,8 @@ The app reads Windows PCs over SSH. There is no reader for a Linux machine or an
 > key and no password. That login normally has to be an administrator, because Windows refuses these readings
 > to a standard account over SSH. To count agents in WSL, use the account that runs them."
 
+The default shell of the PC's SSH server must be cmd, as Windows sets it, or PowerShell. Bash, such as Git Bash, is not supported.
+
 Setting up the SSH server, the key and the alias is theirs to do or to ask you for. Then check the alias:
 
 ```sh
