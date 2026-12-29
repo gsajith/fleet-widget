@@ -2,18 +2,22 @@ import Foundation
 
 /// Reads the Mac the app runs on, with commands that only read.
 struct ThisMac {
+    /// The executable names of Claude Code and Codex.
+    static let agentNames: Set = ["claude", "codex"]
+
     let runner: any CommandRunner
 
     func sample() async -> Machine {
         async let name = output("/usr/sbin/scutil", "--get", "ComputerName")
         async let physicalMemory = output("/usr/sbin/sysctl", "-n", "hw.memsize")
         async let memory = output("/usr/bin/vm_stat")
+        async let processes = output("/bin/ps", "-axo", "pid=,ppid=,comm=")
         return await Machine(
             name: trimmed(name) ?? "This Mac",
             kind: .laptop,
             online: true,
             ram: usedMemory(vmStat: memory, physicalMemory: physicalMemory),
-            agents: nil)
+            agents: processes.flatMap { openAgents(inProcessList: $0, names: Self.agentNames) })
     }
 
     /// A failed command gives nil, so one broken read costs one figure and not the sample.
