@@ -15,6 +15,8 @@ import WidgetKit
 let log = Logger(subsystem: "dev.fleetwidget.app", category: "app")
 let app = NSApplication.shared
 
+/// Whether the first run turns on Open at login. After that the gear decides.
+let opensAtLoginByDefault = true
 let openAtLogin = OpenAtLogin(item: SystemLoginItem(), defaults: .standard)
 let fleetPanel = Panel(gear: GearMenu(openAtLogin: openAtLogin))
 
@@ -67,7 +69,7 @@ if UserDefaults.standard.bool(forKey: "removeLoginItem") {
 }
 
 // A preview copy is a trial, so it adds itself only when asked.
-if previewStamp == nil || UserDefaults.standard.bool(forKey: "firstRun") {
+if opensAtLoginByDefault && (previewStamp == nil || UserDefaults.standard.bool(forKey: "firstRun")) {
     do {
         try openAtLogin.turnOnAtFirstRun()
     } catch {
