@@ -81,6 +81,12 @@ struct MachineCard: View {
         .lineLimit(1)
         .padding(size.margin)
         .overlay(alignment: .topLeading) { status.padding(size.margin) }
+        .overlay(alignment: .topTrailing) {
+            // Only the square: the panel's large card keeps this corner free.
+            if size == .square, let previewSuffix {
+                Text(previewSuffix).font(.caption2).foregroundStyle(quiet).padding(.horizontal, size.margin).padding(.top, 8)
+            }
+        }
         .background { if lit { CardGlass() } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(stamped(machine.sentence(age), previewStamp))
