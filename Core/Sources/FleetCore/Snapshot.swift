@@ -46,9 +46,9 @@ public struct Machine: Codable, Equatable, Sendable {
 
 /// Used and installed memory in bytes. The card's percentage and size are made from these two.
 public struct Memory: Codable, Equatable, Sendable {
-    public var used: Int
-    /// Never 0.
-    public var installed: Int
+    public let used: Int
+    /// More than 0.
+    public let installed: Int
     /// The part in use over the last hour, 0 to 1, a point per minute, oldest first. The last point is
     /// this sample, and a minute without one is nil. Shorter than an hour until there is that much.
     /// The whole list is nil while nothing records it.
@@ -56,6 +56,29 @@ public struct Memory: Codable, Equatable, Sendable {
 
     /// The points in a full history.
     public static let historyMinutes = 60
+
+    /// Nil for figures no machine can have. A history value outside 0 to 1 leaves its minute empty.
+    public init?(used: Int, installed: Int, history: [Double?]? = nil) {
+        guard installed > 0, (0...installed).contains(used) else { return nil }
+        self.used = used
+        self.installed = installed
+        self.history = history?.map { point in point.flatMap { (0...1).contains($0) ? $0 : nil } }
+    }
+
+    /// A saved file goes through the same checks.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        guard
+            let memory = Memory(
+                used: try values.decode(Int.self, forKey: .used),
+                installed: try values.decode(Int.self, forKey: .installed),
+                history: try values.decodeIfPresent([Double?].self, forKey: .history))
+        else {
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: decoder.codingPath, debugDescription: "Impossible memory figures"))
+        }
+        self = memory
+    }
 
     /// Used over installed, as whole percent.
     public var percent: Int { Int((Double(used) / Double(installed) * 100).rounded()) }
