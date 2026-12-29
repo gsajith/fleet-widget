@@ -1,5 +1,6 @@
 # Draws every state of the widget into $LOOK_OUT, for a check that a commit left the look unchanged.
 # Stops before the build without LOOK_OUT, which would put the pictures in the repo's root.
 # One line, because it also runs on commits older than this file. It needs no signing team, and it
-# drops the copy that the build registers with macOS.
-: "${LOOK_OUT:?set it to an output folder}" && xcodebuild -project FleetWidget.xcodeproj -scheme FleetWidget -configuration Release -destination 'platform=macOS' -derivedDataPath build/shots CODE_SIGNING_ALLOWED=NO build && build/shots/Build/Products/Release/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots "$LOOK_OUT"; drawn=$?; /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$PWD/build/shots/Build/Products/Release/FleetWidget.app"; exit $drawn
+# drops the copy that the build registers with macOS. That copy has its own identifier, so macOS never
+# takes it for the installed app, also when the script is stopped before the drop.
+: "${LOOK_OUT:?set it to an output folder}" && xcodebuild -project FleetWidget.xcodeproj -scheme FleetWidget -configuration Release -destination 'platform=macOS' -derivedDataPath build/shots CODE_SIGNING_ALLOWED=NO APP_ID=dev.fleetwidget.shots APP_GROUP=dev.fleetwidget.shared.shots build && build/shots/Build/Products/Release/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots "$LOOK_OUT"; drawn=$?; "${LSREGISTER:-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister}" -u "$PWD/build/shots/Build/Products/Release/FleetWidget.app"; exit $drawn
