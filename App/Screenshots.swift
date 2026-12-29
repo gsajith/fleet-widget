@@ -28,7 +28,7 @@ func saveScreenshots(to folder: URL) throws {
     offline.online = false
     // Fixed times, so that the same build draws the same pictures. The future one always counts as this week.
     offline.lastSeen = Date(timeIntervalSince1970: 4_000_000_000)
-    // What a remote PC shows so far: no agents and no VRAM.
+    // A remote PC whose agents could not be counted. No PC shows VRAM so far.
     var remoteOffline = machines[2]
     remoteOffline.lastSeen = offline.lastSeen
     var remote = remoteOffline

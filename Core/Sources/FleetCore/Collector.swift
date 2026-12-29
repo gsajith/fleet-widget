@@ -54,7 +54,7 @@ public struct Collector: Sendable {
         // This Mac comes first in a snapshot. A PC that got its name must not take over its figures.
         let savedPCs = earlier?.machines.dropFirst() ?? []
         var remotes = config.remotes.map { remote in
-            RemotePC(remote, runner: runner, saved: savedPCs.first { $0.name == remote.name })
+            RemotePC(remote, agentNames: config.agentNames, runner: runner, saved: savedPCs.first { $0.name == remote.name })
         }
         // By machine name, with this Mac's apart from a PC's. Kept here and not in the last snapshot,
         // which has no line when a read failed.
@@ -68,7 +68,7 @@ public struct Collector: Sendable {
         var last = earlier
         repeat {
             let started = clock.now
-            var mac = await ThisMac(runner: runner).sample()
+            var mac = await ThisMac(runner: runner, agentNames: config.agentNames).sample()
             if let name = config.thisMac { mac.name = name }
             let takenAt = clock.now
             if let problem = problem?.text ?? sharedName(mac.name) {

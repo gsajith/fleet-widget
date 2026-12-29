@@ -2,8 +2,8 @@
 
 A small macOS widget that shows how one of your machines is doing: its name, whether it is online, the
 number of open Claude Code and Codex sessions, its installed RAM and the share in use. Add it once for
-each machine. It reads the Mac it runs on, and Windows PCs over SSH. A PC shows its RAM so far, not
-its agents or VRAM.
+each machine. It reads the Mac it runs on, and Windows PCs over SSH. A PC does not show its
+VRAM so far.
 
 The line under each figure is the last hour, a point per minute. It survives a restart of the app.
 Minutes without a reading, such as while the Mac sleeps, leave a gap.
@@ -51,13 +51,16 @@ asking for a password.
 | `thisMac.name` | Shown in place of the computer name. Optional |
 | `machines[].ssh` | A host alias from your `~/.ssh/config`, which keeps the address and user name |
 | `machines[].name` | Shown on the card. Optional, the alias without it |
+| `agents` | The program names that count as an agent, on every machine. Optional, `["claude", "codex"]` without it |
 
 Each name is used once: a widget remembers its machine by name, so pick the machine again after a
 rename. When the file has a mistake, every widget says which field to fix. The file stays outside the
 checkout. Git also ignores a `local/` folder.
 
 The app keeps one SSH connection to each PC open. It sends a PowerShell script through standard input,
-which reads the PC's memory every 5 seconds and writes nothing there. The script ends when the
+which reads the PC's memory every 5 seconds and its processes every 30, and writes nothing there. It
+looks inside the WSL 2 distributions that are running and leaves a stopped one stopped. When WSL does not
+answer, the card shows no agent count. The script ends when the
 connection does, and the connection ends when the app does. A PC that gave no sample for 30 seconds
 turns grey and says when it was last seen. The app keeps trying it, and waits at most 60 seconds after
 a failed try.
@@ -76,7 +79,8 @@ Demo pictures show layout and text only: glass is judged on a placed widget.
 
 ## Work on it
 
-- `swift test --package-path Core` runs the tests.
+- `swift test --package-path Core` runs the tests. Those that run the PC's script need PowerShell 7, as
+  `pwsh` on the `PATH` or in `build/pwsh`, and are skipped without it.
 - `~/Applications/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots <folder>` draws demo
   widgets and the panel to PNG files, in light and dark.
 - `swift scripts/placed.swift desktop notification-center` checks that the widget is placed there.
