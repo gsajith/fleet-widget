@@ -25,6 +25,8 @@ installed=$HOME/Applications/FleetWidget.app
 mkdir -p "$HOME/Applications"
 rm -rf "$installed"
 ditto "$built" "$installed"
+# A widget process started from the replaced copy can live on. macOS starts a new one when it needs it.
+pkill -U "$UID" -x FleetWidgetExtension || true
 
 # The build registers its own copy with macOS. Drop that, so only the installed one provides the
 # widget. This comes after the stop: macOS registers an app again when it was still running.

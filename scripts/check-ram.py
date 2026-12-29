@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Compares the RAM figure in the app's snapshot with Activity Monitor's Memory Used.
 
-Usage: scripts/check-ram.py [snapshot.json]    the running app's snapshot by default
+Usage: scripts/check-ram.py                  the running app, for 40 seconds, matched in time
+       scripts/check-ram.py <snapshot.json>  a snapshot file, against the figure of this moment
 
-Open Activity Monitor on its Memory tab first. The terminal needs the Accessibility permission.
-Takes 40 seconds. Exits 1 when the two are more than 3 percentage points apart, 2 when it cannot tell.
+Open Activity Monitor on its Memory tab first. The terminal needs the Accessibility permission, and
+permission to control System Events.
+Exits 1 when the two are more than 3 percentage points apart, 2 when it cannot tell.
 """
 import json
 import re
@@ -31,8 +33,11 @@ def stop(message):
 
 def activity_monitor():
     """Memory Used over Physical Memory in percent, or None when the window does not show them."""
-    answer = subprocess.run(
-        ["osascript", "-l", "JavaScript", "-e", READ_TEXTS], capture_output=True, text=True, timeout=20)
+    try:
+        answer = subprocess.run(["osascript", "-l", "JavaScript", "-e", READ_TEXTS],
+                                capture_output=True, text=True, timeout=20)
+    except subprocess.TimeoutExpired:  # macOS may be asking for permission
+        return None
     texts = re.findall(r'"([^"]*)"', answer.stdout)
 
     def gigabytes(label):
@@ -48,46 +53,54 @@ def activity_monitor():
 
 def snapshot(path):
     """When this Mac's figure was taken, and the figure in percent."""
-    data = json.loads(path.read_text())
-    return data["takenAt"] + APPLE_EPOCH, data["machines"][0]["ram"] * 100
+    try:
+        data = json.loads(path.read_text())
+        ram = data["machines"][0]["ram"]
+        # A fraction, or used and installed bytes.
+        fraction = ram["used"] / ram["installed"] if isinstance(ram, dict) else ram
+        return data["takenAt"] + APPLE_EPOCH, fraction * 100
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
+        stop(f"No RAM figure in the snapshot: {error!r}")
 
+
+def show(ram, value):
+    print(f"app {ram:.1f}%  Activity Monitor {value:.1f}%  difference {ram - value:+.1f}")
+    return ram - value
+
+
+now = activity_monitor()
+if now is None:
+    stop("No Memory Used figure. Open Activity Monitor on its Memory tab, and allow this terminal "
+         "under System Settings, Privacy & Security, both Accessibility and Automation.")
 
 if len(sys.argv) > 1:
-    path = Path(sys.argv[1])
+    difference = show(snapshot(Path(sys.argv[1]))[1], now)
 else:
     found = list(Path.home().glob("Library/Group Containers/*.dev.fleetwidget.shared/snapshot.json"))
     if len(found) != 1:
         stop(f"Found {len(found)} snapshots of the app instead of one. Start it with ./run.sh.")
-    path = found[0]
 
-if activity_monitor() is None:
-    stop("No Memory Used figure. Open Activity Monitor on its Memory tab, and allow this terminal "
-         "under System Settings, Privacy & Security, Accessibility.")
-
-readings, snapshots = [], {}
-end = time.time() + SECONDS
-while time.time() < end:
-    before = time.time()
-    value = activity_monitor()
-    if value is not None:
-        readings.append(((before + time.time()) / 2, value))
-    try:
-        taken, ram = snapshot(path)
+    readings, snapshots = [], {}
+    end = time.time() + SECONDS
+    while time.time() < end:
+        before = time.time()
+        value = activity_monitor()
+        if value is not None:
+            readings.append(((before + time.time()) / 2, value))
+        taken, ram = snapshot(found[0])
         snapshots[taken] = ram
-    except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
-        stop(f"No RAM figure in the snapshot: {error!r}")
-    time.sleep(0.3)
+        time.sleep(0.3)
 
-# Memory can move by gigabytes in seconds, so only readings from the same second are compared.
-differences = []
-for taken, ram in snapshots.items():
-    when, value = min(readings, key=lambda reading: abs(reading[0] - taken), default=(0, 0))
-    if abs(when - taken) <= 1:
-        differences.append(ram - value)
-        print(f"app {ram:.1f}%  Activity Monitor {value:.1f}%  difference {ram - value:+.1f}")
-if len(differences) < 3:
-    stop(f"Only {len(differences)} snapshots had a reading within a second. Is the app running?")
+    # Memory can move by gigabytes in seconds, so only readings from the same second are compared.
+    differences = []
+    for taken, ram in snapshots.items():
+        when, value = min(readings, key=lambda reading: abs(reading[0] - taken), default=(0, 0))
+        if abs(when - taken) <= 1:
+            differences.append(show(ram, value))
+    if len(differences) < 3:
+        stop(f"Only {len(differences)} snapshots had a reading within a second. Is the app running?")
+    difference = statistics.median(differences)
+    print(f"Median difference {difference:+.1f} points over {len(differences)} snapshots.")
 
-typical = statistics.median(differences)
-print(f"Median difference {typical:+.1f} points over {len(differences)} snapshots. The limit is {LIMIT}.")
-sys.exit(0 if abs(typical) <= LIMIT else 1)
+print(f"The limit is {LIMIT} points.")
+sys.exit(0 if abs(difference) <= LIMIT else 1)

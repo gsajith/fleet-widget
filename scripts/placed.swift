@@ -24,18 +24,20 @@ func plist(_ data: Data?) -> [String: Any]? {
 
 // Notification Center saves every placed widget, and separately the layout of those on the desktop.
 // A widget missing from that layout is in Notification Center itself.
+let unreadable = "Cannot read the list of placed widgets. macOS may keep it in another form now."
 let store = FileManager.default.homeDirectoryForCurrentUser.appending(
     path: "Library/Containers/com.apple.notificationcenterui/Data/Library/Preferences/com.apple.notificationcenterui.plist")
 guard let widgets = plist(try? Data(contentsOf: store))?["widgets"] as? [String: Any],
-    let instances = (widgets["instances"] as? [Data])?.map({ plist($0) ?? [:] })
-else { stop("Cannot read the list of placed widgets. macOS may keep it in another form now.") }
-let desktopLayout = widgets["DesktopWidgetPlacementStorage"] as? Data ?? Data()
+    let instances = widgets["instances"] as? [Data],
+    let desktopLayout = widgets["DesktopWidgetPlacementStorage"] as? Data
+else { stop(unreadable) }
 
 var count: [String: Int] = [:]
-for instance in instances {
-    guard let id = instance["uuid"] as? String, let widget = plist(instance["widget"] as? Data),
-        (widget["$objects"] as? [Any])?.contains(where: { $0 as? String == appID }) == true
-    else { continue }
+for data in instances {
+    guard let instance = plist(data), let id = instance["uuid"] as? String,
+        let objects = plist(instance["widget"] as? Data)?["$objects"] as? [Any]
+    else { stop(unreadable) }
+    guard objects.contains(where: { $0 as? String == appID }) else { continue }
     count[desktopLayout.range(of: Data(id.utf8)) == nil ? places[1] : places[0], default: 0] += 1
 }
 
