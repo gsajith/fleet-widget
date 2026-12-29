@@ -160,6 +160,8 @@ private func probe(
         }
     }
     let asked = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+    // RemotePCTests covers the vram line, which is empty here.
+    lines.removeAll { $0.1.hasPrefix("vram") }
     return (lines, asked.split(separator: "\n").map(String.init))
 }
 

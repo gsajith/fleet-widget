@@ -18,7 +18,20 @@ struct RemotePC {
         "$installed = [long](Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum",
         startWsl, readWsl, writeAgents,
         "$turn = 0",
-        "while ($p -and (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue)) { $os = Get-CimInstance Win32_OperatingSystem; [Console]::Out.WriteLine(\"ram $($os.FreePhysicalMemory) $($os.TotalVisibleMemorySize) $installed\"); if ($turn++ % 6 -eq 0) { Write-Agents }; Start-Sleep 5 }",
+        "while ($p -and (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue)) { $os = Get-CimInstance Win32_OperatingSystem; [Console]::Out.WriteLine(\"ram $($os.FreePhysicalMemory) $($os.TotalVisibleMemorySize) $installed\")",
+        vramProbe,
+        "if ($turn++ % 6 -eq 0) { Write-Agents }",
+        "Start-Sleep 5 }",
+    ].joined(separator: "; ")
+
+    /// Prints used and total dedicated bytes of each adapter, or "vram" alone without any. The counters know
+    /// an adapter only by its LUID, and the DirectX key holds the size for each LUID. `AdapterRAM` of
+    /// `Win32_VideoController` is easier to read, but it ends at 4 GB.
+    private static let vramProbe = [
+        "$used = @{}",
+        "Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUAdapterMemory -ErrorAction SilentlyContinue | ForEach-Object { $used[$_.Name] = $_.DedicatedUsage }",
+        "$vram = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\DirectX\\*' -ErrorAction SilentlyContinue | ForEach-Object { $luid = 'luid_0x{0:X8}_0x{1:X8}_phys_0' -f ($_.AdapterLuid -shr 32), ($_.AdapterLuid -band 4294967295); if ($used.ContainsKey($luid)) { \"$($used[$luid]) $($_.DedicatedVideoMemory)\" } }",
+        "[Console]::Out.WriteLine(\"vram $vram\")",
     ].joined(separator: "; ")
 
     // The functions of the probe that list processes. The PC sends every process and the counting is done
@@ -91,6 +104,7 @@ struct RemotePC {
     private var delay = retryDelays.lowerBound
     private var ram: Memory?
     private var agents: Int?
+    private var vram: Memory?
     private var lastSeen: Date?
 
     /// `saved` is this PC in the last snapshot, so "last seen" survives a restart of the app.
@@ -100,6 +114,7 @@ struct RemotePC {
         self.runner = runner
         ram = saved?.ram
         agents = saved?.agents
+        vram = saved?.vram
         lastSeen = saved?.lastSeen
     }
 
@@ -107,6 +122,8 @@ struct RemotePC {
         if let connection {
             let lines = connection.newLines()
             if let line = lines.last(where: { $0.hasPrefix("agents") }) { agents = openAgents(line) }
+            // The PC prints this line with every sample. One that names no adapter removes the figure.
+            if let line = lines.last(where: { $0.hasPrefix("vram") }) { vram = Self.gpuMemory(line) }
             if let memory = lines.compactMap(Self.memory).last {
                 ram = memory
                 lastSeen = now
@@ -127,7 +144,7 @@ struct RemotePC {
         }
         return Machine(
             name: remote.name, kind: .desktop, online: lastSeen.map { isRecent($0, at: now) } ?? false,
-            ram: ram, agents: agents, lastSeen: lastSeen)
+            ram: ram, vram: vram, agents: agents, lastSeen: lastSeen)
     }
 
     private func isRecent(_ date: Date, at now: Date) -> Bool {
@@ -170,5 +187,20 @@ struct RemotePC {
         else { return nil }
         let installed = max(reported, usable)
         return Memory(used: installed - free, installed: installed)
+    }
+
+    /// A line such as "vram 12000000000 17000000000 0 134217728": used and total bytes of each adapter.
+    /// The one with the most memory counts. A GPU that shares the RAM reports a small part of it as its
+    /// own, so under half a GB is none.
+    private static func gpuMemory(_ line: String) -> Memory? {
+        // Not \d, which also matches digits of other scripts that Int cannot read.
+        guard line.wholeMatch(of: /vram( [0-9]{1,15} [0-9]{1,15})+\s*/) != nil else { return nil }
+        return line.matches(of: /\ ([0-9]+) ([0-9]+)/)
+            .compactMap { pair in
+                guard let used = Int(pair.1), let total = Int(pair.2) else { return nil }
+                return Memory(used: min(used, total), installed: total)
+            }
+            .filter { $0.installedGB > 0 }
+            .max { $0.installed < $1.installed }
     }
 }
