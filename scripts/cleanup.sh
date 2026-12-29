@@ -2,13 +2,18 @@
 # Lists what this worktree left on the Mac: apps and widget extensions registered from it, preview
 # copies installed from it, the data of its preview and live copies, and processes of its builds.
 # Usage: scripts/cleanup.sh [--remove]
+#        scripts/cleanup.sh --stale [--remove]
+# --stale is for worktrees that are gone: it lists registrations, from anywhere, whose build is no
+# longer on disk. With --remove it unregisters them, and deletes no files.
 # Exits 1 when something is left, 2 when it cannot tell. The real app and its data are never touched.
 # Run it while build/ is still there: the copies are known by what was built into it.
 set -euo pipefail
 
+stale=
+if [ "${1:-}" = --stale ]; then stale=yes; shift; fi
 case "$#:${1:-}" in
   0: | 1:--remove) ;;
-  *) echo "Usage: scripts/cleanup.sh [--remove]" >&2; exit 2 ;;
+  *) echo "Usage: scripts/cleanup.sh [--stale] [--remove]" >&2; exit 2 ;;
 esac
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -48,19 +53,34 @@ stamp_of() {
   [[ ! $stamp =~ ^[0-9]+$ ]] || printf '%s' "$stamp"
 }
 
-# Prints one "kind<tab>value" line for each thing that is left, and "refused<tab>name" for what it
-# will not touch.
-scan() {
-  local registered app path id group stamp name pid command
-  # "identifier<tab>path" for each of this app's registrations.
-  registered=$("$lsregister" -dump | awk '
+# "identifier<tab>path" for each of this app's registrations.
+registrations() {
+  "$lsregister" -dump | awk '
     /^-----/ { path = "" }
     /^path:/ { sub(/^path: +/, ""); sub(/ \(0x[0-9a-f]+\)$/, ""); path = $0 }
     /^identifier:/ && path != "" && NF == 2 {
       id = tolower($2)
       if (id ~ /^dev\.fleetwidget\./) print id "\t" path
     }
-  ') || return 2
+  '
+}
+
+scan_stale() {
+  local registered id path real
+  registered=$(registrations) || return 2
+  real=$(lower "$HOME/Applications/FleetWidget.app/")
+  while IFS=$tab read -r id path; do
+    # The real app is never touched, there or not.
+    [ -n "$path" ] && [ ! -e "$path" ] && [[ $(lower "$path/") != "$real"* ]] || continue
+    printf 'stale\t%s\n' "$path"
+  done <<< "$registered"
+}
+
+# Prints one "kind<tab>value" line for each thing that is left, and "refused<tab>name" for what it
+# will not touch.
+scan() {
+  local registered app path id group stamp name pid command
+  registered=$(registrations) || return 2
 
   # What copies from elsewhere use: their identifiers and their groups.
   local ids=() groups=() stamps=" " installed=() others=" " other_groups=" "
@@ -106,7 +126,7 @@ scan() {
     else
       theirs "$app"
     fi
-  done < <([ ! -d "$HOME/Applications" ] || find "$HOME/Applications" -type d -name '*.app' -prune -print0)
+  done < <([ ! -d "$HOME/Applications" ] || find -L "$HOME/Applications" -type d -iname '*.app' -print0)
   # A copy built or kept elsewhere with the same identifier or group shares the data.
   local line
   while IFS= read -r line; do
@@ -152,17 +172,19 @@ scan() {
   done < <(ps -xww -o pid=,command=)
 }
 
+[ -z "$stale" ] || scan() { scan_stale; }
+
 found=$(scan) || { echo "Cannot read what is registered with macOS." >&2; exit 2; }
 found=$(sort -u <<< "$found")
 
 if [ "${1:-}" = --remove ]; then
   # Processes first, then registrations, then files.
-  for wanted in process registered installed data; do
+  for wanted in process registered stale installed data; do
     while IFS=$tab read -r kind value; do
       [ "$kind" = "$wanted" ] || continue
       case $kind in
         process) kill "${value%% *}" 2> /dev/null || true ;;
-        registered) "$lsregister" -u "$value" > /dev/null 2>&1 || true ;;
+        registered | stale) "$lsregister" -u "$value" > /dev/null 2>&1 || true ;;
         installed)
           "$lsregister" -u "$value" > /dev/null 2>&1 || true
           rm -rf "$value"
@@ -186,5 +208,7 @@ while IFS=$tab read -r kind value; do
     *) echo "$kind: $value"; left=1 ;;
   esac
 done <<< "$found"
-if [ "$left" = 0 ]; then echo "Nothing of this worktree is left."; fi
+if [ "$left" = 0 ]; then
+  if [ -n "$stale" ]; then echo "No stale registration is left."; else echo "Nothing of this worktree is left."; fi
+fi
 exit "$left"

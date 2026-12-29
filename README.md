@@ -132,6 +132,9 @@ registered apps and widgets, preview copies, the data of preview and live copies
 `scripts/cleanup.sh --remove` removes them. It leaves the real app and its data alone. It knows the
 copies by what is in `build/`, so keep that folder until it has run.
 
+`scripts/cleanup.sh --stale` lists registrations whose build folder is gone, such as from a removed
+worktree, and `--stale --remove` unregisters them.
+
 | Folder | What it holds |
 |---|---|
 | `Core` | A Swift package with no UI: reads the machine and sets the pace |

@@ -221,3 +221,26 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     #expect(removed.status == 0, "\(removed.said)")
     #expect(mac.has(shared) && mac.has(widget))
 }
+
+@Test func staleListsOnlyBuildsThatAreGone() throws {
+    let mac = try Mac()
+    defer { try? FileManager.default.removeItem(atPath: mac.top) }
+    let gone = mac.top + "/removed-worktree/build/FleetWidget.app"
+    try mac.register(gone, id: "dev.fleetwidget.live9")
+    let there = mac.top + "/other/FleetWidget.app"
+    try mac.app(there, id: "dev.fleetwidget.live8", group: realGroup + ".live8")
+    try mac.register(there, id: "dev.fleetwidget.live8")
+    let real = mac.home + "/Applications/FleetWidget.app"
+    try mac.register(real, id: "dev.fleetwidget.app")
+    let container = try mac.container(realGroup + ".live9")
+
+    let listed = try mac.cleanUp("--stale")
+    #expect(listed.status == 1)
+    #expect(listed.said == "stale: \(gone)\n")
+
+    let removed = try mac.cleanUp("--stale", "--remove")
+    #expect(removed.status == 0, "\(removed.said)")
+    let registered = try String(contentsOfFile: mac.top + "/registered", encoding: .utf8)
+    #expect(!registered.contains(gone) && registered.contains(there) && registered.contains(real))
+    #expect(mac.has(container))
+}
