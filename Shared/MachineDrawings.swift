@@ -4,7 +4,50 @@ import SwiftUI
 // The machines, drawn for this repo as plain shapes. They copy no photo and no found artwork.
 // Licence of the drawings: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
 
-/// The picture of a machine. It fills the height it gets and stands on a soft shadow that falls
+extension EnvironmentValues {
+    /// Where the copies of the user's pictures are. The screenshots have their own.
+    @Entry var pictures = picturesFolder
+}
+
+/// The user's own picture of a machine, or the drawing when there is none.
+struct MachinePicture: View {
+    let machine: Machine
+    @Environment(\.pictures) private var folder
+
+    var body: some View {
+        if let name = machine.picture, let image = NSImage(contentsOf: folder.appending(path: name)) {
+            PhotoOnShadow(image: image)
+        } else {
+            MachineDrawing(kind: machine.kind)
+        }
+    }
+}
+
+/// A picture as large as its place allows, on the same ground shadow as the drawings.
+private struct PhotoOnShadow: View {
+    let image: NSImage
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+            .background {
+                GeometryReader { place in
+                    // Wider than the picture, and half below its foot.
+                    let width = place.size.width * 1.2, height = min(width * 0.14, 20)
+                    Canvas { context, box in
+                        context.drawShadow(
+                            center: CGPoint(x: box.width / 2, y: box.height / 2), width: width, height: height,
+                            opacity: MachineDrawing.shadow(in: scheme))
+                    }
+                    .frame(width: width, height: height)
+                    .position(x: place.size.width / 2, y: place.size.height - height * 0.15)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// The drawing of a machine. It fills the height it gets and stands on a soft shadow that falls
 /// just below it.
 struct MachineDrawing: View {
     let kind: Machine.Kind
@@ -17,8 +60,8 @@ struct MachineDrawing: View {
             context.translateBy(x: (box.width - size.width * unit) / 2, y: 0)
             context.scaleBy(x: unit, y: unit)
             switch kind {
-            case .laptop: context.drawLaptop(shadow: shadow)
-            case .desktop: context.drawTower(shadow: shadow)
+            case .laptop: context.drawLaptop(shadow: Self.shadow(in: scheme))
+            case .desktop: context.drawTower(shadow: Self.shadow(in: scheme))
             }
         }
         // The shadow hangs out of the frame, so it moves nothing around the picture.
@@ -28,7 +71,7 @@ struct MachineDrawing: View {
 
     private static let shadowRoom: CGFloat = 8
     /// The same shadow looks heavier on light glass.
-    private var shadow: Double { scheme == .dark ? 0.6 : 0.34 }
+    fileprivate static func shadow(in scheme: ColorScheme) -> Double { scheme == .dark ? 0.6 : 0.34 }
 }
 
 extension GraphicsContext {
@@ -136,7 +179,7 @@ extension GraphicsContext {
     }
 
     /// Dark where the machine touches the ground, and gone at the edge.
-    private func drawShadow(center: CGPoint, width: Double, height: Double, opacity: Double) {
+    fileprivate func drawShadow(center: CGPoint, width: Double, height: Double, opacity: Double) {
         var ground = self
         ground.translateBy(x: center.x, y: center.y)
         ground.scaleBy(x: 1, y: height / width)

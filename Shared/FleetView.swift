@@ -87,10 +87,10 @@ struct MachineCard: View {
     }
 
     /// The clear and tinted appearances of macOS draw everything in one color, which would turn the
-    /// drawing into a solid shape. They get the system symbol.
+    /// picture into a solid shape. They get the system symbol.
     @ViewBuilder private var picture: some View {
         if renderingMode == .fullColor {
-            MachineDrawing(kind: machine.kind).padding(.vertical, size.pictureInset)
+            MachinePicture(machine: machine).padding(.vertical, size.pictureInset)
         } else {
             Image(systemName: machine.kind == .laptop ? "laptopcomputer" : "desktopcomputer")
                 .font(.system(size: 42, weight: .light))

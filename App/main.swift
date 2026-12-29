@@ -74,7 +74,9 @@ if UserDefaults.standard.bool(forKey: "demo") || previewStamp != nil {
         problem = error
     }
     let collector = Collector(
-        runner: SystemCommandRunner(), clock: SystemClock(), config: config, problem: problem)
+        runner: SystemCommandRunner(), clock: SystemClock(), config: config, problem: problem,
+        pictures: MachinePictures(
+            folder: .applicationSupportDirectory.appending(path: "FleetWidget/Pictures"), copies: picturesFolder))
     Task {
         await collector.run(after: Snapshot(contentsOf: SnapshotFile.url)) { save($0) }
     }
