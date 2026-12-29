@@ -259,3 +259,30 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     #expect(removed.status == 0, "\(removed.said)")
     #expect(mac.has(installed) && mac.has(config))
 }
+
+@Test func aRemovedCopyGivesUpItsLoginItem() throws {
+    let mac = try Mac()
+    defer { try? FileManager.default.removeItem(atPath: mac.top) }
+    let installed = mac.home + "/Applications/Fleet Widget Preview 9.app"
+    try mac.app(installed, id: "dev.fleetwidget.preview9", group: realGroup + ".preview9", stamp: "111")
+    try mac.write(mac.tree + "/build/preview9.stamps", "111\n")
+    let binary = installed + "/Contents/MacOS/FleetWidgetPreview9"
+    let asked = mac.top + "/asked"
+    try mac.write(binary, "#!/bin/bash\necho \"$@\" > '\(asked)'\n")
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary)
+
+    let removed = try mac.cleanUp("--remove")
+    #expect(removed.status == 0, "\(removed.said)")
+    #expect((try? String(contentsOfFile: asked, encoding: .utf8)) == "-removeLoginItem YES\n")
+}
+
+@Test func dataIsFoundAfterTheCopyAndItsBuildAreGone() throws {
+    let mac = try Mac()
+    defer { try? FileManager.default.removeItem(atPath: mac.top) }
+    try mac.write(mac.tree + "/build/preview9.stamps", "111\n")
+    let container = try mac.container(realGroup + ".preview9")
+
+    let removed = try mac.cleanUp("--remove")
+    #expect(removed.status == 0, "\(removed.said)")
+    #expect(!mac.has(container))
+}

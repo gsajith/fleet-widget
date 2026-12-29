@@ -122,6 +122,8 @@ scan() {
   # preview.sh notes each stamp it builds, so a copy is still known after its build folder changed.
   for path in "$root/build/"*.stamps; do
     name=${path##*/}
+    # Its data may still be there after `preview --remove` took the app and the build folder.
+    [[ ! ${name%.stamps} =~ ^[a-z0-9-]+$ ]] || ids+=("dev.fleetwidget.${name%.stamps}")
     while read -r stamp; do
       [[ ! $stamp =~ ^[0-9]+$ ]] || stamps+="dev.fleetwidget.${name%.stamps}:$stamp "
     done < "$path"
@@ -200,6 +202,11 @@ if [ "${1:-}" = --remove ]; then
         process) kill "${value%% *}" 2> /dev/null || true ;;
         registered | stale) "$lsregister" -u "$value" > /dev/null 2>&1 || true ;;
         installed)
+          # Open at login outlives the app, as in preview.sh. A copy without the option is stopped.
+          for binary in "$value/Contents/MacOS/"*; do
+            perl -e 'alarm 5; exec @ARGV' "$binary" -removeLoginItem YES > /dev/null 2>&1 ||
+              echo "No answer about the login item of $value. Look under Login Items in System Settings." >&2
+          done
           "$lsregister" -u "$value" > /dev/null 2>&1 || true
           rm -rf "$value"
           ;;
