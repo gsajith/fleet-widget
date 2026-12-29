@@ -38,7 +38,18 @@ import Testing
     #expect(machine.sentence() == "Studio Laptop, online, 1 agent")
     machine.agents = nil
     machine.online = false
-    #expect(machine.sentence() == "Studio Laptop, offline")
+    #expect(machine.sentence() == "Studio Laptop, offline, Not reached yet")
+}
+
+@Test func anOfflineMachineSaysWhenItWasLastSeen() {
+    var machine = Machine(name: "Attic PC", kind: .desktop, online: false, lastSeen: FakeClock.start)
+    let day: TimeInterval = 24 * 60 * 60
+    #expect(machine.seen(now: FakeClock.start + 5 * day) == "Last seen \(Age.time(FakeClock.start))")
+    #expect(machine.seen(now: FakeClock.start + 7 * day)?.contains("2027") == true)
+    // The app stopped too, and the PC had been away for longer.
+    #expect(machine.sentence(.lost(since: .now)).hasPrefix("Attic PC, offline, Last seen "))
+    machine.online = true
+    #expect(machine.seen() == nil)
 }
 
 @Test func aLostMachineIsNotSpokenAsOnline() {

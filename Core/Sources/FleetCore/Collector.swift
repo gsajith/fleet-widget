@@ -1,8 +1,19 @@
 import Foundation
 
-/// Runs one command to its end and returns what it printed.
+/// Runs commands on this Mac.
 public protocol CommandRunner: Sendable {
+    /// Runs one command to its end and returns what it printed.
     func run(_ executable: String, _ arguments: [String]) async throws -> String
+    /// Starts a command that keeps running, with `input` on its standard input. Does not wait.
+    func start(_ executable: String, _ arguments: [String], input: String) throws -> any RunningCommand
+}
+
+/// A command that keeps running and prints lines.
+public protocol RunningCommand: Sendable {
+    /// The whole lines printed since the last call.
+    func newLines() -> [String]
+    var ended: Bool { get }
+    func stop()
 }
 
 /// The time, and a way to wait. Tests pass one that never waits.
@@ -18,34 +29,70 @@ public struct Collector: Sendable {
 
     private let runner: any CommandRunner
     private let clock: any CollectorClock
+    private let config: Config
+    private let problem: Config.Problem?
 
-    public init(runner: any CommandRunner, clock: any CollectorClock) {
+    /// `problem` is what is wrong with the config file.
+    public init(
+        runner: any CommandRunner, clock: any CollectorClock, config: Config = Config(),
+        problem: Config.Problem? = nil
+    ) {
         self.runner = runner
         self.clock = clock
+        self.config = config
+        self.problem = problem
     }
 
-    /// Hands over each new snapshot. The lines of the last hour go on from the earlier snapshot, the
-    /// one saved before the app stopped.
+    /// Hands over each new snapshot. The lines of the last hour and the times a PC was last seen go on
+    /// from the earlier snapshot, the one saved before the app stopped.
     /// Runs until its task is cancelled.
     public func run(
         after earlier: Snapshot? = nil,
         isolation: isolated (any Actor)? = #isolation,
         _ deliver: (Snapshot) -> Void
     ) async {
-        // By machine name. Kept here and not in the last snapshot, which has no line when a read failed.
-        var lines: [String: RAMLine] = [:]
-        for machine in earlier?.machines ?? [] {
-            lines[machine.name] = RAMLine(points: machine.ram?.history ?? [], endsAt: earlier!.takenAt)
+        // This Mac comes first in a snapshot. A PC that got its name must not take over its figures.
+        let savedPCs = earlier?.machines.dropFirst() ?? []
+        var remotes = config.remotes.map { remote in
+            RemotePC(remote, runner: runner, saved: savedPCs.first { $0.name == remote.name })
         }
+        // By machine name, with this Mac's apart from a PC's. Kept here and not in the last snapshot,
+        // which has no line when a read failed.
+        func key(_ index: Int, _ machine: Machine) -> String { (index == 0 ? "mac " : "pc ") + machine.name }
+        var lines: [String: RAMLine] = [:]
+        for (index, machine) in (earlier?.machines ?? []).enumerated() {
+            // An offline PC's line ends when it was last seen.
+            lines[key(index, machine)] = RAMLine(
+                points: machine.ram?.history ?? [], endsAt: machine.lastSeen ?? earlier!.takenAt)
+        }
+        var last = earlier
         repeat {
             let started = clock.now
-            var machine = await ThisMac(runner: runner).sample()
+            var mac = await ThisMac(runner: runner).sample()
+            if let name = config.thisMac { mac.name = name }
             let takenAt = clock.now
-            if let ram = machine.ram {
-                machine.ram!.history = lines[machine.name, default: RAMLine()]
-                    .add(Double(ram.used) / Double(ram.installed), at: takenAt)
+            if let problem = problem?.text ?? sharedName(mac.name) {
+                // Keeps what was saved, for when the file is fixed.
+                var broken = last ?? Snapshot(takenAt: takenAt, machines: [mac])
+                broken.problem = problem
+                deliver(broken)
+            } else {
+                var machines = [mac]
+                for index in remotes.indices { machines.append(remotes[index].sample(at: takenAt)) }
+                for (index, machine) in machines.enumerated() {
+                    guard let ram = machine.ram else { continue }
+                    var line = lines[key(index, machine), default: RAMLine()]
+                    // A PC without a new sample shows its last figure, which is no new point.
+                    if machine.lastSeen == nil || machine.lastSeen == takenAt {
+                        line.add(Double(ram.used) / Double(ram.installed), at: takenAt)
+                        lines[key(index, machine)] = line
+                    }
+                    machines[index].ram!.history = line.points
+                }
+                let snapshot = Snapshot(takenAt: takenAt, machines: machines)
+                last = snapshot
+                deliver(snapshot)
             }
-            deliver(Snapshot(takenAt: takenAt, machines: [machine]))
 
             // The time spent reading comes off the wait. The upper bound covers a clock set back.
             let spent = clock.now.timeIntervalSince(started)
@@ -53,12 +100,18 @@ public struct Collector: Sendable {
             do { try await clock.sleep(for: wait) } catch { return }
         } while !Task.isCancelled
     }
+
+    /// The config cannot know the computer name, so this check waits for the first sample.
+    private func sharedName(_ mac: String) -> String? {
+        config.remotes.firstIndex { $0.name == mac }
+            .map { "\"name\" in machine \($0 + 1) is also this Mac's name." }
+    }
 }
 
 /// The last hour of one machine's RAM, a point for each minute of the clock.
 private struct RAMLine {
     /// Oldest first. Nil for a minute without a sample.
-    private var points: [Double?] = []
+    private(set) var points: [Double?] = []
     /// The minute of the last point, since 2001.
     private var minute = 0.0
 
@@ -69,9 +122,9 @@ private struct RAMLine {
         minute = Self.minute(of: date)
     }
 
-    /// Returns the points, ending at this value. Of the samples in one minute the latest counts, so
+    /// Adds this value at the end. Of the samples in one minute the latest counts, so
     /// the line always ends at the current figure.
-    mutating func add(_ value: Double, at date: Date) -> [Double?] {
+    mutating func add(_ value: Double, at date: Date) {
         let now = Self.minute(of: date)
         // After a clock is set back, the line goes on from its last point.
         let passed = Int(min(max(now - minute, 0), Double(Memory.historyMinutes)))
@@ -79,7 +132,6 @@ private struct RAMLine {
         if passed == 0, !points.isEmpty { points.removeLast() }
         points += Array(repeating: nil, count: max(passed - 1, 0)) + [value]
         points = Array(points.suffix(Memory.historyMinutes).drop { $0 == nil })
-        return points
     }
 
     private static func minute(of date: Date) -> Double { (date.timeIntervalSinceReferenceDate / 60).rounded(.down) }

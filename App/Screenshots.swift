@@ -26,6 +26,20 @@ func saveScreenshots(to folder: URL) throws {
     let laptop = machines[0], pc = machines[1]
     var offline = pc
     offline.online = false
+    // Fixed times, so that the same build draws the same pictures. The future one always counts as this week.
+    offline.lastSeen = Date(timeIntervalSince1970: 4_000_000_000)
+    // What a remote PC shows so far: no agents and no VRAM.
+    var remoteOffline = machines[2]
+    remoteOffline.lastSeen = offline.lastSeen
+    var remote = remoteOffline
+    remote.online = true
+    var longAgo = remoteOffline
+    longAgo.lastSeen = Date(timeIntervalSince1970: 1_780_000_000)
+    var neverReached = remoteOffline
+    neverReached.ram = nil
+    neverReached.lastSeen = nil
+    var longName = laptop
+    longName.name = "Somebody's Extra Long Laptop Name"
     // The app started five minutes ago, and on the other machine was off for a while.
     var started = laptop, restarted = pc
     started.ram?.history?.removeFirst(55)
@@ -40,6 +54,9 @@ func saveScreenshots(to folder: URL) throws {
         ("one-offline", [.machine(laptop), .machine(offline)], .fresh),
         // The clear and tinted appearances of macOS.
         ("one-color", [.machine(laptop), .machine(offline)], .fresh),
+        ("remote-pc", [.machine(remote), .machine(remoteOffline), .machine(longAgo), .machine(neverReached)], .fresh),
+        ("long-name", [.machine(longName)], .fresh),
+        ("config-problem", [.problem("\"ssh\" in machine 2 is missing.")], .fresh),
         ("messages", [.none, .removed(name: pc.name)], .fresh),
     ]
     for (name, readings, age) in states {
@@ -57,7 +74,11 @@ func saveScreenshots(to folder: URL) throws {
         }
     }
     for scheme in [ColorScheme.light, .dark] {
-        try save(PanelCards(machines: machines, layout: PanelLayout(machines: machines.count)) { StandInGlass() }, as: "panel", scheme, to: folder)
+        for (name, machines) in [
+            ("panel", [laptop, pc]), ("panel-pc", [remote, laptop]), ("panel-pc-offline", [remoteOffline, laptop, offline]),
+        ] {
+            try save(PanelCards(machines: machines, layout: PanelLayout(machines: machines.count)) { StandInGlass() }, as: name, scheme, to: folder)
+        }
     }
 }
 

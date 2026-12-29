@@ -5,7 +5,7 @@ import WidgetKit
 
 // The background process: it samples the machines and saves each snapshot for the widget.
 // Launch arguments, passed after `open FleetWidget.app --args`:
-//   -demo YES              show made-up machines instead of this Mac
+//   -demo YES              show made-up machines instead of the real ones
 //   -panel YES             open the panel at the pointer
 //   -firstRun YES          turn on Open at login in a preview copy too, as the real app's first run does
 //   -removeLoginItem YES   turn off Open at login, then quit
@@ -90,9 +90,17 @@ if UserDefaults.standard.bool(forKey: "demo") || previewStamp != nil {
         repeat { save(.demo()) } while (try? await SystemClock().sleep(for: Collector.sampleInterval)) != nil
     }
 } else {
+    var config = Config()
+    var problem: Config.Problem?
+    do {
+        config = try Config(contentsOf: .applicationSupportDirectory.appending(path: "FleetWidget/config.json"))
+    } catch {
+        problem = error
+    }
+    let collector = Collector(
+        runner: SystemCommandRunner(), clock: SystemClock(), config: config, problem: problem)
     Task {
-        await Collector(runner: SystemCommandRunner(), clock: SystemClock())
-            .run(after: Snapshot(contentsOf: SnapshotFile.url)) { save($0) }
+        await collector.run(after: Snapshot(contentsOf: SnapshotFile.url)) { save($0) }
     }
 }
 if UserDefaults.standard.bool(forKey: "panel") { fleetPanel.open(machine: nil) }
