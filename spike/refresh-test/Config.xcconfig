@@ -1,0 +1,2 @@
+// Local.xcconfig is ignored by git. It holds one line: DEVELOPMENT_TEAM = <your team identifier>
+#include? "Local.xcconfig"

@@ -1,0 +1,177 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		000000000000F1EE70000001 = {
+			isa = "PBXProject";
+			attributes = {"LastUpgradeCheck" = "2710"; };
+			buildConfigurationList = "000000000000F1EE70000014";
+			developmentRegion = "en";
+			hasScannedForEncodings = "0";
+			knownRegions = ("en", "Base", );
+			mainGroup = "000000000000F1EE70000002";
+			preferredProjectObjectVersion = "77";
+			productRefGroup = "000000000000F1EE70000003";
+			projectDirPath = "";
+			projectRoot = "";
+			targets = ("000000000000F1EE7000000A", "000000000000F1EE7000000B", );
+		};
+		000000000000F1EE70000002 = {
+			isa = "PBXGroup";
+			children = ("000000000000F1EE70000004", "000000000000F1EE70000005", "000000000000F1EE70000006", "000000000000F1EE70000007", "000000000000F1EE70000003", );
+			sourceTree = "<group>";
+		};
+		000000000000F1EE70000003 = {
+			isa = "PBXGroup";
+			children = ("000000000000F1EE70000008", "000000000000F1EE70000009", );
+			name = "Products";
+			sourceTree = "<group>";
+		};
+		000000000000F1EE70000004 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text.xcconfig";
+			path = "Config.xcconfig";
+			sourceTree = "<group>";
+		};
+		000000000000F1EE70000005 = {
+			isa = "PBXFileSystemSynchronizedRootGroup";
+			path = "App";
+			sourceTree = "<group>";
+		};
+		000000000000F1EE70000006 = {
+			isa = "PBXFileSystemSynchronizedRootGroup";
+			path = "Widget";
+			sourceTree = "<group>";
+		};
+		000000000000F1EE70000007 = {
+			isa = "PBXFileSystemSynchronizedRootGroup";
+			path = "Shared";
+			sourceTree = "<group>";
+		};
+		000000000000F1EE70000008 = {
+			isa = "PBXFileReference";
+			explicitFileType = "wrapper.application";
+			includeInIndex = "0";
+			path = "RefreshTest.app";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+		000000000000F1EE70000009 = {
+			isa = "PBXFileReference";
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = "0";
+			path = "RefreshTestWidget.appex";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+		000000000000F1EE7000000C = {
+			isa = "PBXSourcesBuildPhase";
+			buildActionMask = "2147483647";
+			files = ();
+			runOnlyForDeploymentPostprocessing = "0";
+		};
+		000000000000F1EE7000000D = {
+			isa = "PBXSourcesBuildPhase";
+			buildActionMask = "2147483647";
+			files = ();
+			runOnlyForDeploymentPostprocessing = "0";
+		};
+		000000000000F1EE7000000E = {
+			isa = "PBXFrameworksBuildPhase";
+			buildActionMask = "2147483647";
+			files = ();
+			runOnlyForDeploymentPostprocessing = "0";
+		};
+		000000000000F1EE7000000F = {
+			isa = "PBXFrameworksBuildPhase";
+			buildActionMask = "2147483647";
+			files = ();
+			runOnlyForDeploymentPostprocessing = "0";
+		};
+		000000000000F1EE70000011 = {
+			isa = "PBXBuildFile";
+			fileRef = "000000000000F1EE70000009";
+			settings = {"ATTRIBUTES" = ("RemoveHeadersOnCopy", ); };
+		};
+		000000000000F1EE70000010 = {
+			isa = "PBXCopyFilesBuildPhase";
+			buildActionMask = "2147483647";
+			dstPath = "";
+			dstSubfolderSpec = "13";
+			files = ("000000000000F1EE70000011", );
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = "0";
+		};
+		000000000000F1EE70000013 = {
+			isa = "PBXContainerItemProxy";
+			containerPortal = "000000000000F1EE70000001";
+			proxyType = "1";
+			remoteGlobalIDString = "000000000000F1EE7000000B";
+			remoteInfo = "RefreshTestWidget";
+		};
+		000000000000F1EE70000012 = {
+			isa = "PBXTargetDependency";
+			target = "000000000000F1EE7000000B";
+			targetProxy = "000000000000F1EE70000013";
+		};
+		000000000000F1EE7000000A = {
+			isa = "PBXNativeTarget";
+			buildConfigurationList = "000000000000F1EE70000015";
+			buildPhases = ("000000000000F1EE7000000C", "000000000000F1EE7000000E", "000000000000F1EE70000010", );
+			buildRules = ();
+			dependencies = ("000000000000F1EE70000012", );
+			fileSystemSynchronizedGroups = ("000000000000F1EE70000005", "000000000000F1EE70000007", );
+			name = "RefreshTest";
+			productName = "RefreshTest";
+			productReference = "000000000000F1EE70000008";
+			productType = "com.apple.product-type.application";
+		};
+		000000000000F1EE7000000B = {
+			isa = "PBXNativeTarget";
+			buildConfigurationList = "000000000000F1EE70000016";
+			buildPhases = ("000000000000F1EE7000000D", "000000000000F1EE7000000F", );
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = ("000000000000F1EE70000006", "000000000000F1EE70000007", );
+			name = "RefreshTestWidget";
+			productName = "RefreshTestWidget";
+			productReference = "000000000000F1EE70000009";
+			productType = "com.apple.product-type.app-extension";
+		};
+		000000000000F1EE70000017 = {
+			isa = "XCBuildConfiguration";
+			buildSettings = {"SDKROOT" = "macosx"; "MACOSX_DEPLOYMENT_TARGET" = "26.0"; "SWIFT_VERSION" = "5.0"; "SWIFT_OPTIMIZATION_LEVEL" = "-O"; "SWIFT_COMPILATION_MODE" = "wholemodule"; "CODE_SIGN_STYLE" = "Manual"; "CODE_SIGN_IDENTITY" = "Apple Development"; "PROVISIONING_PROFILE_SPECIFIER" = ""; "ENABLE_HARDENED_RUNTIME" = "YES"; "CODE_SIGN_INJECT_BASE_ENTITLEMENTS" = "NO"; "GENERATE_INFOPLIST_FILE" = "YES"; "MARKETING_VERSION" = "1.0"; "CURRENT_PROJECT_VERSION" = "1"; "PRODUCT_NAME" = "$(TARGET_NAME)"; };
+			name = "Release";
+			baseConfigurationReference = "000000000000F1EE70000004";
+		};
+		000000000000F1EE70000014 = {
+			isa = "XCConfigurationList";
+			buildConfigurations = ("000000000000F1EE70000017", );
+			defaultConfigurationIsVisible = "0";
+			defaultConfigurationName = "Release";
+		};
+		000000000000F1EE70000018 = {
+			isa = "XCBuildConfiguration";
+			buildSettings = {"PRODUCT_BUNDLE_IDENTIFIER" = "dev.fleetwidget.refreshtest"; "INFOPLIST_FILE" = "App.plist"; "CODE_SIGN_ENTITLEMENTS" = "App.entitlements"; "LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", ); };
+			name = "Release";
+		};
+		000000000000F1EE70000015 = {
+			isa = "XCConfigurationList";
+			buildConfigurations = ("000000000000F1EE70000018", );
+			defaultConfigurationIsVisible = "0";
+			defaultConfigurationName = "Release";
+		};
+		000000000000F1EE70000019 = {
+			isa = "XCBuildConfiguration";
+			buildSettings = {"PRODUCT_BUNDLE_IDENTIFIER" = "dev.fleetwidget.refreshtest.widget"; "INFOPLIST_FILE" = "Widget.plist"; "CODE_SIGN_ENTITLEMENTS" = "Widget.entitlements"; "SKIP_INSTALL" = "YES"; "APPLICATION_EXTENSION_API_ONLY" = "YES"; "LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", ); };
+			name = "Release";
+		};
+		000000000000F1EE70000016 = {
+			isa = "XCConfigurationList";
+			buildConfigurations = ("000000000000F1EE70000019", );
+			defaultConfigurationIsVisible = "0";
+			defaultConfigurationName = "Release";
+		};
+	};
+	rootObject = 000000000000F1EE70000001;
+}
