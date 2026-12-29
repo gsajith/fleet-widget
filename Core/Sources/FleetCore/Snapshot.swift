@@ -44,8 +44,13 @@ public struct Memory: Codable, Equatable, Sendable {
     public var used: Int
     /// Never 0.
     public var installed: Int
-    /// The part in use over the last hour, 0 to 1, oldest first. Nil while nothing records it.
-    public var history: [Double]?
+    /// The part in use over the last hour, 0 to 1, a point per minute, oldest first. The last point is
+    /// this sample, and a minute without one is nil. Shorter than an hour until there is that much.
+    /// The whole list is nil while nothing records it.
+    public var history: [Double?]?
+
+    /// The points in a full history.
+    public static let historyMinutes = 60
 
     /// Used over installed, as whole percent.
     public var percent: Int { Int((Double(used) / Double(installed) * 100).rounded()) }
@@ -56,10 +61,16 @@ public struct Memory: Codable, Equatable, Sendable {
 
 extension Machine {
     /// The card as VoiceOver reads it. A figure that is not on the card is not spoken.
-    public var sentence: String {
-        [
+    public func sentence(_ age: Age = .fresh) -> String {
+        let status: [String] =
+            switch age {
+            case .fresh: [online ? "online" : "offline"]
+            case .old(let since): [online ? "online" : "offline", "updated at \(Age.time(since))"]
+            case .lost(let since): ["last seen \(Age.time(since))"]
+            }
+        return [
             name,
-            online ? "online" : "offline",
+            status.joined(separator: ", "),
             ram.map { "RAM \($0.percent) percent of \($0.installedGB) gigabytes" },
             vram.map { "VRAM \($0.percent) percent of \($0.installedGB) gigabytes" },
             agents.map { $0 == 1 ? "1 agent" : "\($0) agents" },
@@ -72,6 +83,27 @@ extension Machine {
     public var sizes: String? {
         let parts = [ram.map { "\($0.installedGB) GB" }, vram.map { "\($0.installedGB) GB VRAM" }].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// How far the numbers can be trusted. The app saves new ones every few seconds, so numbers that stay
+/// the same for minutes mean it has stopped.
+public enum Age: Equatable, Sendable {
+    /// Seconds until numbers are old, and until their machine is lost.
+    public static let oldAfter: TimeInterval = 60, lostAfter: TimeInterval = 120
+
+    case fresh
+    case old(since: Date)
+    case lost(since: Date)
+
+    public init(of takenAt: Date, at date: Date) {
+        let seconds = date.timeIntervalSince(takenAt)
+        self = seconds >= Self.lostAfter ? .lost(since: takenAt) : seconds >= Self.oldAfter ? .old(since: takenAt) : .fresh
+    }
+
+    /// The weekday and the time, because a widget can stay lost for days.
+    public static func time(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
     }
 }
 

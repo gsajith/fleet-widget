@@ -24,16 +24,28 @@ public struct Collector: Sendable {
         self.clock = clock
     }
 
-    /// Hands over each new snapshot.
+    /// Hands over each new snapshot. The lines of the last hour go on from the earlier snapshot, the
+    /// one saved before the app stopped.
     /// Runs until its task is cancelled.
     public func run(
+        after earlier: Snapshot? = nil,
         isolation: isolated (any Actor)? = #isolation,
         _ deliver: (Snapshot) -> Void
     ) async {
+        // By machine name. Kept here and not in the last snapshot, which has no line when a read failed.
+        var lines: [String: RAMLine] = [:]
+        for machine in earlier?.machines ?? [] {
+            lines[machine.name] = RAMLine(points: machine.ram?.history ?? [], endsAt: earlier!.takenAt)
+        }
         repeat {
             let started = clock.now
-            let machine = await ThisMac(runner: runner).sample()
-            deliver(Snapshot(takenAt: clock.now, machines: [machine]))
+            var machine = await ThisMac(runner: runner).sample()
+            let takenAt = clock.now
+            if let ram = machine.ram {
+                machine.ram!.history = lines[machine.name, default: RAMLine()]
+                    .add(Double(ram.used) / Double(ram.installed), at: takenAt)
+            }
+            deliver(Snapshot(takenAt: takenAt, machines: [machine]))
 
             // The time spent reading comes off the wait. The upper bound covers a clock set back.
             let spent = clock.now.timeIntervalSince(started)
@@ -41,4 +53,34 @@ public struct Collector: Sendable {
             do { try await clock.sleep(for: wait) } catch { return }
         } while !Task.isCancelled
     }
+}
+
+/// The last hour of one machine's RAM, a point for each minute of the clock.
+private struct RAMLine {
+    /// Oldest first. Nil for a minute without a sample.
+    private var points: [Double?] = []
+    /// The minute of the last point, since 2001.
+    private var minute = 0.0
+
+    init() {}
+
+    init(points: [Double?], endsAt date: Date) {
+        self.points = points
+        minute = Self.minute(of: date)
+    }
+
+    /// Returns the points, ending at this value. Of the samples in one minute the latest counts, so
+    /// the line always ends at the current figure.
+    mutating func add(_ value: Double, at date: Date) -> [Double?] {
+        let now = Self.minute(of: date)
+        // After a clock is set back, the line goes on from its last point.
+        let passed = Int(min(max(now - minute, 0), Double(Memory.historyMinutes)))
+        minute = now
+        if passed == 0, !points.isEmpty { points.removeLast() }
+        points += Array(repeating: nil, count: max(passed - 1, 0)) + [value]
+        points = Array(points.suffix(Memory.historyMinutes).drop { $0 == nil })
+        return points
+    }
+
+    private static func minute(of date: Date) -> Double { (date.timeIntervalSinceReferenceDate / 60).rounded(.down) }
 }
