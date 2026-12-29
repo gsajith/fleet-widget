@@ -300,3 +300,9 @@ func aNameThatCannotBeReadLeavesTheProgram(line: String) async {
     let machine = await pcAfterOneSample("\(ramLine)\n\(line)\nagents 4 0 System/20 4 claude.exe")
     #expect(machine?.agents == 1 && machine?.agentNames == ["claude"])
 }
+
+/// Windows and each distribution have process numbers of their own.
+@Test func aProcessNumberUsedTwiceKeepsItsOwnName() async {
+    let machine = await pcAfterOneSample("\(ramLine)\nnames 0 20 c2hlZC1jYW0=,1 20 cmVjaXBlLWJveA==\nagents 4 0 System/20 4 claude.exe|1 0 init/20 1 codex")
+    #expect(machine?.agentNames == ["shed-cam", "recipe-box"])
+}
