@@ -24,18 +24,25 @@ enum RemoteSystem: String, CaseIterable, Sendable {
     }
 
     /// Asks a machine what it runs, in words that every login shell there takes. It starts no program, because the login's
-    /// PATH can name a folder that others write to. A Unix shell puts the folders at the top of the disk in place of `/*`.
-    /// PowerShell and `cmd.exe` print it as it is.
-    static let question = "echo \(mark) /*"
+    /// PATH can name a folder that others write to. A Unix shell puts the home folder in place of `~`, and the folders at
+    /// the top of the disk in place of `/*`. PowerShell and `cmd.exe` print both as they are.
+    static let question = "echo \(mark) ~ /*"
     private static let mark = "fleet-system"
 
-    /// Nil without an answer, so that a connection that breaks off is not taken for a PC. The Unix shells of Windows have
-    /// "/proc" too, and no "/sys".
+    /// Nil for an answer that breaks off and for any other system, which then gets no probe. The shell of Git for Windows has
+    /// "/mingw64".
     init?(answer lines: [String]) {
         let words = lines.flatMap { $0.split(whereSeparator: \.isWhitespace) }
         guard let start = words.firstIndex(where: { $0 == Self.mark }) else { return nil }
-        let folders = words[(start + 1)...]
-        guard folders.first?.hasPrefix("/") == true else { return nil }
-        self = folders.contains("/System") ? .macOS : folders.contains("/proc") && folders.contains("/sys") ? .linux : .windows
+        let found = words[(start + 1)...]
+        if found.starts(with: ["~", "/*"]) || found.contains("/mingw64") {
+            self = .windows
+        } else if found.contains("/System") {
+            self = .macOS
+        } else if found.contains("/proc"), found.contains("/sys") {
+            self = .linux
+        } else {
+            return nil
+        }
     }
 }

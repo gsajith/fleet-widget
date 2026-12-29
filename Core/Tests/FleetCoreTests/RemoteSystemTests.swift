@@ -42,9 +42,9 @@ private final class Remote: CommandRunner {
 
 private let answers: [RemoteSystem: [String]] = [
     // `cmd.exe`. PowerShell prints two lines.
-    .windows: ["fleet-system /*"],
-    .macOS: ["fleet-system /Applications /Library /System /Users /bin /etc /usr"],
-    .linux: ["fleet-system /bin /boot /dev /etc /home /proc /sys /usr"],
+    .windows: ["fleet-system ~ /*"],
+    .macOS: ["fleet-system /Users/me /Applications /Library /System /Users /bin /etc /usr"],
+    .linux: ["fleet-system /home/me /bin /boot /dev /etc /home /proc /sys /usr"],
 ]
 
 /// The remote machine by the second of the sample.
@@ -115,10 +115,17 @@ func aWrongSystemInTheConfigShowsOnThatMachineOnly(wanted: RemoteSystem, found: 
         #expect(RemoteSystem(answer: ["Welcome!"] + lines.map { $0 + "\r" } + [""]) == system)
     }
     // PowerShell, and the shell of Git for Windows.
-    #expect(RemoteSystem(answer: ["fleet-system", "/*"]) == .windows)
-    #expect(RemoteSystem(answer: ["fleet-system /bin /cmd /dev /etc /mingw64 /proc /tmp /usr"]) == .windows)
-    for lines in [[], ["fleet-system"], ["/*"], ["/proc /sys"], ["/*", "fleet-system"], ["fleet-system", "Welcome!"]] {
+    #expect(RemoteSystem(answer: ["fleet-system", "~", "/*"]) == .windows)
+    #expect(RemoteSystem(answer: ["fleet-system /c/Users/me /bin /cmd /dev /etc /mingw64 /proc /tmp /usr"]) == .windows)
+    for lines in [[], ["fleet-system"], ["fleet-system", "~"], ["~ /*"], ["/proc /sys"], ["~", "/*", "fleet-system"]] {
         #expect(RemoteSystem(answer: lines) == nil)
+    }
+}
+
+/// Only a PC gets the command `powershell`. The last one may not list the top of its disk.
+@Test func aSystemThatIsNeitherOfTheThreeGetsNoProbe() {
+    for answer in ["fleet-system /home/me /bin /bsd /etc /home /usr", "fleet-system /home/me /bin /proc /usr", "fleet-system /home/me /*"] {
+        #expect(RemoteSystem(answer: [answer]) == nil)
     }
 }
 
@@ -148,7 +155,8 @@ func aWrongSystemInTheConfigShowsOnThatMachineOnly(wanted: RemoteSystem, found: 
 /// `sshd` hands the command to the login shell in this way.
 @Test(arguments: ["/bin/sh", "/bin/dash", "/bin/bash", "/bin/zsh", "/bin/tcsh"])
 func everyLoginShellAnswersTheQuestionAndStartsTheProbe(shell: String) async throws {
-    let answer = try await SystemCommandRunner().run(shell, ["-c", RemoteSystem.question])
+    // `sshd` always sets HOME.
+    let answer = try await SystemCommandRunner().run("/usr/bin/env", ["HOME=/Users/me", shell, "-c", RemoteSystem.question])
     #expect(RemoteSystem(answer: answer.components(separatedBy: "\n")) == .macOS)
     let started = try SystemCommandRunner().start(shell, ["-c", RemoteSystem.macOS.command], input: "echo up")
     var lines: [String] = []
