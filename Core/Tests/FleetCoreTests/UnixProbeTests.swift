@@ -86,14 +86,25 @@ func theMacProbeReadsWhatTheAppReadsOfThisMac(shell: String) async throws {
     let there = try await machine(try probe(.macOS, shell: shell), .macOS)
     let after = await here()
     #expect(there.online && there.vram == nil)
-    let percent = try #require(there.ram?.percent), own = try #require(after.ram?.percent)
-    #expect(abs(percent - own) <= 3)
+    // Builds and other programs can move the memory in between.
+    let own = try [#require(before.ram?.percent), #require(after.ram?.percent)].sorted()
+    #expect(try (own[0] - 3...own[1] + 3).contains(#require(there.ram?.percent)))
     #expect(there.ram?.installed == after.ram?.installed)
     #expect(abs(try #require(there.uptime) - #require(after.uptime)) <= 60)
     #expect(try #require(there.diskFreeGB) > 0)
     // A session can open or close in between. The counts alone are compared, so a failure prints no name.
     #expect([before.agents, after.agents].contains(there.agents))
     #expect(there.agentNames?.count == there.agents)
+}
+
+/// The same answer of `vm_stat` for both, so nothing moves in between.
+@Test(arguments: shells)
+func theMacProbeCountsTheMemoryAsTheAppDoes(shell: String) async throws {
+    let mac = await ThisMac(runner: ScriptedRunner(answers: healthy), files: .real, agentNames: []).sample(at: .now)
+    let files = ["bin/vm_stat": "#!/bin/sh\ncat \"$HOME/pages\"", "pages": healthy["vm_stat"]!, "bin/sysctl": "#!/bin/sh\necho 17179869184"]
+    let there = try await machine(try probe(.macOS, shell: shell, files: files), .macOS)
+    #expect(there.ram?.used == mac.ram?.used && there.ram?.installed == mac.ram?.installed)
+    #expect(there.ram?.percent == 60)
 }
 
 private let meminfo = "MemTotal:       16384000 kB\nMemFree:         1000000 kB\nMemAvailable:    4096000 kB\n"

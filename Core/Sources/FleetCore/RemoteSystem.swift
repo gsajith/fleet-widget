@@ -23,20 +23,19 @@ enum RemoteSystem: String, CaseIterable, Sendable {
             : unixProbe(for: self, agentNames: agentNames, hermes: hermes)
     }
 
-    /// Asks a machine what it runs, in words that every login shell there takes. A Unix shell prints three lines, with the
-    /// system between the marks. PowerShell knows no `uname` and prints the marks alone. `cmd.exe` prints the whole text after
-    /// the first `echo` as one line.
-    static let question = "echo fleet-system; uname; echo fleet-end"
+    /// Asks a machine what it runs, in words that every login shell there takes. It starts no program, because the login's
+    /// PATH can name a folder that others write to. A Unix shell puts the folders at the top of the disk in place of `/*`.
+    /// PowerShell and `cmd.exe` print it as it is.
+    static let question = "echo \(mark) /*"
+    private static let mark = "fleet-system"
 
-    /// Nil until the answer is complete, so that a connection that breaks off is not taken for a PC.
+    /// Nil without an answer, so that a connection that breaks off is not taken for a PC. The Unix shells of Windows have
+    /// "/proc" too, and no "/sys".
     init?(answer lines: [String]) {
-        let lines = lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        if lines.contains("fleet-system; uname; echo fleet-end") {
-            self = .windows
-            return
-        }
-        guard let start = lines.firstIndex(of: "fleet-system"), let end = lines[start...].firstIndex(of: "fleet-end") else { return nil }
-        let names = lines[start..<end]
-        self = names.contains("Darwin") ? .macOS : names.contains("Linux") ? .linux : .windows
+        let words = lines.flatMap { $0.split(whereSeparator: \.isWhitespace) }
+        guard let start = words.firstIndex(where: { $0 == Self.mark }) else { return nil }
+        let folders = words[(start + 1)...]
+        guard folders.first?.hasPrefix("/") == true else { return nil }
+        self = folders.contains("/System") ? .macOS : folders.contains("/proc") && folders.contains("/sys") ? .linux : .windows
     }
 }

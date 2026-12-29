@@ -41,9 +41,10 @@ private final class Remote: CommandRunner {
 }
 
 private let answers: [RemoteSystem: [String]] = [
-    .windows: ["fleet-system; uname; echo fleet-end"],
-    .macOS: ["fleet-system", "Darwin", "fleet-end"],
-    .linux: ["fleet-system", "Linux", "fleet-end"],
+    // `cmd.exe`. PowerShell prints two lines.
+    .windows: ["fleet-system /*"],
+    .macOS: ["fleet-system /Applications /Library /System /Users /bin /etc /usr"],
+    .linux: ["fleet-system /bin /boot /dev /etc /home /proc /sys /usr"],
 ]
 
 /// The remote machine by the second of the sample.
@@ -113,10 +114,10 @@ func aWrongSystemInTheConfigShowsOnThatMachineOnly(wanted: RemoteSystem, found: 
     for (system, lines) in answers {
         #expect(RemoteSystem(answer: ["Welcome!"] + lines.map { $0 + "\r" } + [""]) == system)
     }
-    // PowerShell, without and with the `uname` of Git for Windows.
-    #expect(RemoteSystem(answer: ["fleet-system", "fleet-end"]) == .windows)
-    #expect(RemoteSystem(answer: ["fleet-system", "MINGW64_NT-10.0-26100", "fleet-end"]) == .windows)
-    for lines in [[], ["fleet-system"], ["fleet-system", "Linux"], ["Linux"], ["fleet-end", "fleet-system"]] {
+    // PowerShell, and the shell of Git for Windows.
+    #expect(RemoteSystem(answer: ["fleet-system", "/*"]) == .windows)
+    #expect(RemoteSystem(answer: ["fleet-system /bin /cmd /dev /etc /mingw64 /proc /tmp /usr"]) == .windows)
+    for lines in [[], ["fleet-system"], ["/*"], ["/proc /sys"], ["/*", "fleet-system"], ["fleet-system", "Welcome!"]] {
         #expect(RemoteSystem(answer: lines) == nil)
     }
 }
@@ -201,7 +202,8 @@ func everyLoginShellAnswersTheQuestionAndStartsTheProbe(shell: String) async thr
     let machines = await task.value
     let mac = try #require(machines.first), remote = try #require(machines.last)
     #expect(remote.online && remote.name == "Shed Box" && remote.vram == nil)
-    #expect(abs(try #require(remote.ram?.percent) - #require(mac.ram?.percent)) <= 3)
+    // The two were not read at the same moment. UnixProbeTests compares the share in use.
+    #expect(remote.ram != nil && remote.ram?.installed == mac.ram?.installed)
     #expect(remote.agents != nil && remote.agentNames?.count == remote.agents)
     // The first machine counts from the made-up time.
     let uptime = await ThisMac(runner: SystemCommandRunner(), files: .real, agentNames: []).sample(at: .now).uptime
