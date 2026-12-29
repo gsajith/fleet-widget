@@ -25,10 +25,11 @@ struct RemotePC {
     // here, so the names to match never leave this Mac.
 
     /// Starts `wsl.exe` with nothing on its input. The one in System32 only starts this one, and a stop
-    /// would miss it. WSL_UTF8 makes it print UTF-8.
+    /// would miss it. Windows names the folders, because a user can change the variables that hold them.
+    /// WSL_UTF8 makes it print UTF-8.
     private static let startWsl = #"""
         function Start-Wsl($arguments) { \#
-        $exe = "$env:ProgramFiles/WSL/wsl.exe"; if (-not (Test-Path $exe)) { $exe = "$env:SystemRoot/System32/wsl.exe" }; \#
+        $exe = [Environment]::GetFolderPath('ProgramFiles') + '/WSL/wsl.exe'; if (-not (Test-Path $exe)) { $exe = [Environment]::SystemDirectory + '/wsl.exe' }; \#
         $info = New-Object Diagnostics.ProcessStartInfo $exe, $arguments; \#
         $info.UseShellExecute = $false; $info.CreateNoWindow = $true; \#
         $info.RedirectStandardInput = $true; $info.RedirectStandardOutput = $true; \#
@@ -47,7 +48,8 @@ struct RemotePC {
         """#
 
     /// Prints "agents", then the processes of Windows and of each running WSL distribution, such as
-    /// "agents 4 0 System/90 4 claude.exe|1 0 init/70 1 claude". Prints "agents" alone when a list is missing.
+    /// "agents 4 0 System/90 4 claude.exe|1 0 init/70 1 claude". Prints "agents" alone when a list is missing,
+    /// or when the line is so long that the unread output would be dropped, and the memory with it.
     ///
     /// WSL starts a stopped distribution to run a command in it, so only those that WSL lists as running
     /// get one, all at once and right after the list. Without the process of WSL's virtual machine nothing
@@ -73,7 +75,8 @@ struct RemotePC {
         foreach ($text in $texts) { \#
         $lists += ([regex]::Matches($text, '(?m)^(\d+) \((.*)\) \S (\d+) ') | ForEach-Object { \#
         "$($_.Groups[1].Value) $($_.Groups[3].Value) $($_.Groups[2].Value -replace '[^\w. -]', '_')" }) -join '/' } }; \#
-        [Console]::Out.WriteLine('agents ' + ($lists -join '|')) } catch { [Console]::Out.WriteLine('agents') } }
+        $line = 'agents ' + ($lists -join '|'); if ($line.Length -gt 32000) { throw 'long' }; \#
+        [Console]::Out.WriteLine($line) } catch { [Console]::Out.WriteLine('agents') } }
         """#
 
     private let remote: Config.Remote

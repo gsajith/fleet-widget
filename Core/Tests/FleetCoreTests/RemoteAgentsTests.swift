@@ -136,13 +136,16 @@ private func probe(
         if (\(virtualMachine ? "$true" : "$false")) { Row 24 4 'vmmemWSL' '' 1 } } }; \
         function Get-Process { $script:left-- -gt 0 }; function Start-Sleep { };
         """
+    let programFiles = "[Environment]::GetFolderPath('ProgramFiles')"
+    try #require(RemotePC.probe.contains(programFiles))
+    let script = RemotePC.probe.replacing(programFiles, with: "'\(folder.path)'")
     let process = Process(), input = Pipe(), output = Pipe()
     process.executableURL = URL(filePath: try #require(powerShell))
     process.arguments = ["-NoProfile", "-NonInteractive", "-Command", "-"]
-    process.environment = ["ProgramFiles": folder.path, "PATH": "/usr/bin:/bin", "HOME": folder.path, "TERM": "dumb"]
+    process.environment = ["PATH": "/usr/bin:/bin", "HOME": folder.path, "TERM": "dumb"]
     (process.standardInput, process.standardOutput) = (input, output)
     try process.run()
-    input.fileHandleForWriting.write(Data((windows + "\n" + RemotePC.probe + "\n").utf8))
+    input.fileHandleForWriting.write(Data((windows + "\n" + script + "\n").utf8))
     try input.fileHandleForWriting.close()
     let started = Date.now
     var lines: [(TimeInterval, String)] = [], unread = Data()
@@ -202,6 +205,8 @@ struct ProbeTests {
     @Test(arguments: [
         ("exec sleep 60", "echo end"), ("echo Attic", "exec sleep 60"), ("exit 1", "echo end"),
         ("echo Attic", "exit 1"), ("echo Attic", "echo '1 (init) S 0 0'"), ("echo 'Two words'", "echo end"),
+        // More processes than fit in what the app keeps unread.
+        ("echo Attic", #"awk 'BEGIN { for (i = 1; i < 4000; i++) print i " (made-up) S 0 0" }'; echo end"#),
     ])
     func aWSLThatDoesNotAnswerCostsTheCountAndNotTheMemory(list: String, processes: String) throws {
         let result = try probe(loops: 2, list: list, processes: processes)
