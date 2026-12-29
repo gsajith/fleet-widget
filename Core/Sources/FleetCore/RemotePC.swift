@@ -50,6 +50,7 @@ struct RemotePC {
     /// Prints "agents", then the processes of Windows and of each running WSL distribution, such as
     /// "agents 4 0 System/90 4 claude.exe|1 0 init/70 1 claude". Prints "agents" alone when a list is missing,
     /// or when the line is so long that the unread output would be dropped, and the memory with it.
+    /// Names are cut down to ASCII, so a character is a byte and none is a separator.
     ///
     /// WSL starts a stopped distribution to run a command in it, so only those that WSL lists as running
     /// get one, all at once and right after the list. Without the process of WSL's virtual machine nothing
@@ -63,7 +64,7 @@ struct RemotePC {
         $all = @(Get-CimInstance Win32_Process); $made = @{}; foreach ($one in $all) { $made[$one.ProcessId] = $one.CreationDate }; \#
         $lists = @(($all | ForEach-Object { \#
         $parent = if ($made[$_.ParentProcessId] -gt $_.CreationDate) { 0 } else { $_.ParentProcessId }; \#
-        $name = if ($_.ExecutablePath -match '\\AnthropicClaude\\|\\WindowsApps\\Claude_') { 'desktop app' } else { $_.Name -replace '[^\w. -]', '_' }; \#
+        $name = if ($_.ExecutablePath -match '\\AnthropicClaude\\|\\WindowsApps\\Claude_') { 'desktop app' } else { $_.Name -creplace '[^A-Za-z0-9_. -]', '_' }; \#
         "$($_.ProcessId) $parent $name" }) -join '/'); \#
         if ($all.Name -match '^vmmem(WSL)?$') { \#
         $until = (Get-Date).AddSeconds(3); \#
@@ -74,7 +75,7 @@ struct RemotePC {
         if (@($texts -notmatch 'end\s*$').Count) { throw 'cut off' }; \#
         foreach ($text in $texts) { \#
         $lists += ([regex]::Matches($text, '(?m)^(\d+) \((.*)\) \S (\d+) ') | ForEach-Object { \#
-        "$($_.Groups[1].Value) $($_.Groups[3].Value) $($_.Groups[2].Value -replace '[^\w. -]', '_')" }) -join '/' } }; \#
+        "$($_.Groups[1].Value) $($_.Groups[3].Value) $($_.Groups[2].Value -creplace '[^A-Za-z0-9_. -]', '_')" }) -join '/' } }; \#
         $line = 'agents ' + ($lists -join '|'); if ($line.Length -gt 32000) { throw 'long' }; \#
         [Console]::Out.WriteLine($line) } catch { [Console]::Out.WriteLine('agents') } }
         """#

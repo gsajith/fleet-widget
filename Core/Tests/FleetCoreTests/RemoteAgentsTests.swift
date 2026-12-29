@@ -132,7 +132,7 @@ private func probe(
         elseif ($class -eq 'Win32_PhysicalMemory') { [pscustomobject]@{ Capacity = 34359738368 } } \
         elseif ($Filter) { Row 9 4 'sshd.exe' '' 0 } \
         else { Row 4 0 'System' '' 0; Row 20 4 'claude.exe' 'C:\\tools\\claude.exe' 9; Row 21 20 'codex.exe' '' 5; \
-        Row 22 4 'claude.exe' 'C:\\Apps\\AnthropicClaude\\app-1\\claude.exe' 1; Row 23 4 'odd/na|me.exe' '' 1; \
+        Row 22 4 'claude.exe' 'C:\\Apps\\AnthropicClaude\\app-1\\claude.exe' 1; Row 23 4 ('odd/na|me' + [char]0xF6 + '.exe') '' 1; \
         if (\(virtualMachine ? "$true" : "$false")) { Row 24 4 'vmmemWSL' '' 1 } } }; \
         function Get-Process { $script:left-- -gt 0 }; function Start-Sleep { };
         """
@@ -160,13 +160,13 @@ private func probe(
     return (lines, asked.split(separator: "\n").map(String.init))
 }
 
-private let windowsList = "agents 4 0 System/20 4 claude.exe/21 0 codex.exe/22 4 desktop app/23 4 odd_na_me.exe"
+private let windowsList = "agents 4 0 System/20 4 claude.exe/21 0 codex.exe/22 4 desktop app/23 4 odd_na_me_.exe"
 
 @Suite(.enabled(if: powerShell != nil, "PowerShell 7 is not installed"))
 struct ProbeTests {
     @Test func printsTheMemoryThenTheProcessesOfWindowsAndWSL() async throws {
-        let result = try probe()
-        #expect(result.lines.map(\.text) == [ram, windowsList + "/24 4 vmmemWSL|1 0 init/7 1 claude"])
+        let result = try probe(processes: "echo '1 (init) S 0 0'; echo '7 (claude) S 1 0'; echo '8 (ö/d|d) S 1 0'; echo end")
+        #expect(result.lines.map(\.text) == [ram, windowsList + "/24 4 vmmemWSL|1 0 init/7 1 claude/8 1 __d_d"])
         // 20, 21, whose parent's number was given out again, and 7 in WSL. Not the desktop app.
         #expect(try await count(result.lines[1].text) == 3)
     }
