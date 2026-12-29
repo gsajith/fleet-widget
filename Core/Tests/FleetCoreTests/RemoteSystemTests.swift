@@ -53,7 +53,7 @@ private final class Remote: CommandRunner {
     }
 }
 
-private let answers: [RemoteSystem: [String]] = [
+let answers: [RemoteSystem: [String]] = [
     // `cmd.exe`. PowerShell prints two lines.
     .windows: ["fleet-system ~ /*"],
     .macOS: ["fleet-system /Users/me /Applications /Library /System /Users /bin /etc /usr"],
@@ -81,11 +81,36 @@ func theFirstConnectionFindsTheSystemAndTheNextOneReadsIt(system: RemoteSystem) 
     #expect(machines[10]?.online == true && machines[10]?.ram?.percent == 75 && machines[10]?.problem == nil)
 }
 
-@Test(arguments: RemoteSystem.allCases)
-func aSystemInTheConfigSavesTheQuestion(system: RemoteSystem) async throws {
-    let remote = Remote(until: 5) { _ in system }
-    #expect(try await run(remote, os: system.rawValue)[5]?.online == true)
-    #expect(remote.commands.withLock { $0.map(\.command) } == [system.command])
+@Test func windowsInTheConfigSavesTheQuestion() async throws {
+    let remote = Remote(until: 5) { _ in .windows }
+    #expect(try await run(remote, os: "windows")[5]?.online == true)
+    #expect(remote.commands.withLock { $0.map(\.command) } == [RemoteSystem.windows.command])
+}
+
+/// Windows would look for `exec` in folders that others may write to.
+@Test(arguments: [nil, "linux", "macos"])
+func aPCNeverGetsTheCommandForAMacOrLinux(os: String?) async throws {
+    let always = Remote(until: 200) { _ in .windows }
+    _ = try await run(always, os: os)
+    #expect(always.commands.withLock { !$0.contains { $0.command == RemoteSystem.linux.command } })
+    let later = Remote(until: 200) { $0 < 60 ? .linux : .windows }
+    let machines = try await run(later, os: os == "macos" ? "linux" : os)
+    #expect(machines[55]?.online == true)
+    #expect(later.commands.withLock { !$0.contains { $0.at >= 60 && $0.command == RemoteSystem.linux.command } })
+}
+
+/// As when the last widget that shows it goes, or Tailscale stops, and it comes back as something else.
+@Test func aMachineAnswersAgainAfterTheAppStoppedReadingIt() async throws {
+    let remote = Remote(until: 60) { _ in .linux }
+    var machine = RemotePC(Config.Remote(name: "shed-box", ssh: "shed-box", detected: true), agentNames: ["claude", "codex"], runner: remote, saved: nil)
+    for connects in [true, true, true, false, true, false, true, true] {
+        if !connects, remote.commands.withLock({ $0.count }) == 2 { machine.stop() }
+        _ = machine.sample(at: remote.clock.now, connects: connects)
+        try await remote.clock.sleep(for: 5)
+    }
+    // Read, stopped, asked, and asked again because the answer could not be used right away.
+    let (question, probe) = (RemoteSystem.question, RemoteSystem.linux.command)
+    #expect(remote.commands.withLock { $0.map(\.command) } == [question, probe, question, question, probe])
 }
 
 @Test func theConfigTakesTheSystemInAnyCase() throws {
@@ -109,7 +134,7 @@ func aWrongSystemInTheConfigShowsOnThatMachineOnly(wanted: RemoteSystem, found: 
 }
 
 @Test func aSystemInTheConfigIsTriedAgainWhenTheQuestionGetsNoAnswer() async throws {
-    let machines = try await run(Remote(until: 200, answersTheQuestion: false) { (30..<50).contains($0) ? nil : .linux }, os: "linux")
+    let machines = try await run(Remote(until: 200, answersTheQuestion: false) { (30..<50).contains($0) ? nil : .windows }, os: "windows")
     #expect(machines[25]?.online == true)
     #expect(machines[200]?.online == true && machines[200]?.problem == nil)
 }
@@ -139,13 +164,13 @@ func aWrongSystemInTheConfigShowsOnThatMachineOnly(wanted: RemoteSystem, found: 
     #expect(machines.allSatisfy { $0.problem == nil })
 }
 
-/// It is asked again only after a connection that gave nothing.
+/// A Mac or Linux is asked again after every connection.
 @Test func anUnreachableMachineIsAskedUntilItAnswers() async throws {
     let remote = Remote(until: 130) { (50..<90).contains($0) || $0 > 90 ? .linux : nil }
     let machines = try await run(remote)
     // The answer of second 50 is there at 55, and the connection breaks at 90.
-    #expect(remote.commands.withLock { $0.map(\.at) } == [0, 10, 25, 50, 55, 95])
-    #expect(remote.commands.withLock { $0.map(\.command) }.suffix(3) == [RemoteSystem.question, "exec /bin/sh", "exec /bin/sh"])
+    #expect(remote.commands.withLock { $0.map(\.at) } == [0, 10, 25, 50, 55, 95, 100])
+    #expect(remote.commands.withLock { $0.map(\.command) }.suffix(4) == [RemoteSystem.question, "exec /bin/sh", RemoteSystem.question, "exec /bin/sh"])
     #expect(machines[130]?.online == true)
 }
 

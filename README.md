@@ -69,7 +69,7 @@ the machine runs Windows, macOS or Linux, and installs nothing there. The login 
 | `thisMac.name` | Shown in place of the computer name. Optional |
 | `thisMac.hermes`, `machines[].hermes` | Text in the name or command line of that machine's Hermes process, in upper or lower case. All processes that hold it count as one agent, with what they started, so pick a text that no other process has. On a PC it is looked for in Windows, not inside WSL. Optional |
 | `machines[].ssh` | A host alias from your `~/.ssh/config`, which keeps the address and user name |
-| `machines[].os` | `windows`, `macos` or `linux`. Optional, the app asks the machine without it. When it is wrong, that machine's widget says so |
+| `machines[].os` | `windows`, `macos` or `linux`. Optional. With `windows` the app does not ask the PC first. When it is wrong, that machine's widget says so |
 | `machines[].name` | Shown on the card. Optional, the alias without it |
 | `detect` | `false` keeps the machines that Tailscale knows out of the list. Optional |
 | `agents` | The program names that count as an agent, on every machine. Optional, `["claude", "codex"]` without it |

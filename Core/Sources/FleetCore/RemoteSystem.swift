@@ -13,7 +13,8 @@ enum RemoteSystem: String, CaseIterable, Sendable {
     }
 
     /// The remote command that takes the probe on its input. `exec` leaves no login shell waiting, whichever it is.
-    /// PowerShell gets its full path, because `cmd.exe` looks for a bare name in the folder of the user first.
+    /// PowerShell gets its full path, because `cmd.exe` looks for a bare name in the folder of the user first. The other command
+    /// goes only to a machine that has just answered as a Mac or Linux.
     var command: String {
         self == .windows
             ? #"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command -"# : "exec /bin/sh"

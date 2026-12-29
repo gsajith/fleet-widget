@@ -190,7 +190,7 @@ struct RemotePC {
         uptime = saved?.uptime
         lastSeen = saved?.lastSeen
         kind = saved?.kind ?? .desktop
-        system = remote.system
+        system = believed
     }
 
     /// `connects` is whether it may open a connection.
@@ -233,14 +233,15 @@ struct RemotePC {
                     retryAt = now + Self.retryDelays.upperBound
                 } else {
                     problem = nil
-                    system = found
+                    // Without a connection right away, a Mac or Linux has to answer again.
+                    system = connects || found == .windows ? found : nil
                     retryAt = now
                 }
             } else if connection.ended || !isRecent(heard, at: now) {
                 if remote.detected { fix = Self.fix(for: connection.errors) }
                 stop()
                 // The config's word stands again after a question that got no answer.
-                if !gaveSample { system = answer == nil ? nil : remote.system }
+                if !gaveSample { system = answer == nil ? nil : believed }
                 retryAt = now + delay
                 delay = min(delay * 2, Self.retryDelays.upperBound)
             }
@@ -266,7 +267,12 @@ struct RemotePC {
     mutating func stop() {
         connection?.stop()
         connection = nil
+        if system != .windows { system = nil }
     }
+
+    /// The system that is taken from the config or Tailscale without a question. Either can be wrong, and Windows would look for
+    /// the `exec` of the other command in folders that others may write to. So a Mac or Linux answers before every probe.
+    private var believed: RemoteSystem? { remote.system == .windows ? .windows : nil }
 
     /// What a person has to do before `ssh` gets in. Nil when it is something else, such as a machine that is off.
     private static func fix(for errors: String) -> String? {

@@ -58,10 +58,13 @@ private func probe(
 private func machine(_ lines: [String], _ system: RemoteSystem, agents: Set<String> = ["claude", "codex"]) async throws -> Machine {
     struct Lines: CommandRunner {
         let lines: [String]
+        let system: RemoteSystem
         func run(_ executable: String, _ arguments: [String]) async throws -> String {
             try await ScriptedRunner(answers: healthy).run(executable, arguments)
         }
-        func start(_ executable: String, _ arguments: [String], input: String) throws -> any RunningCommand { Printed(lines: lines) }
+        func start(_ executable: String, _ arguments: [String], input: String) throws -> any RunningCommand {
+            Printed(lines: arguments.last == RemoteSystem.question ? answers[system]! : lines)
+        }
         struct Printed: RunningCommand {
             let lines: [String]
             var ended: Bool { false }
@@ -72,9 +75,9 @@ private func machine(_ lines: [String], _ system: RemoteSystem, agents: Set<Stri
     }
     var config = Config()
     config.agentNames = agents
-    config.remotes = [Config.Remote(name: "Shed Box", ssh: "secret-alias", system: system)]
+    config.remotes = [Config.Remote(name: "Shed Box", ssh: "secret-alias")]
     var result: Machine?
-    await Collector(runner: Lines(lines: lines), clock: FakeClock(until: 5), config: config).run { result = $0.machines[1] }
+    await Collector(runner: Lines(lines: lines, system: system), clock: FakeClock(until: 10), config: config).run { result = $0.machines[1] }
     return try #require(result)
 }
 
@@ -111,9 +114,14 @@ func theMacProbeCountsTheMemoryAsTheAppDoes(shell: String) async throws {
 private let meminfo = "MemTotal:       16384000 kB\nMemFree:         1000000 kB\nMemAvailable:    4096000 kB\n"
 private let df = "#!/bin/sh\nprintf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/made-up 1000000000 1 402653184 1%% /\\n'"
 
+/// The list with the user of each process in front, this one without another.
+private func owned(_ processes: String, by user: uid_t = getuid()) -> String {
+    processes.split(separator: "\n").map { "\(user) \($0)" }.joined(separator: "\n")
+}
+
 /// Prints the process list, or the command lines when those are asked for.
 private func ps(_ processes: String, arguments: String = "") -> String {
-    "#!/bin/sh\ncase \"$*\" in *comm=*) printf '%s\\n' '\(processes)';; *) printf '%s\\n' \"\(arguments)\";; esac"
+    "#!/bin/sh\ncase \"$*\" in *comm=*) printf '%s\\n' '\(owned(processes))';; *) printf '%s\\n' \"\(arguments)\";; esac"
 }
 
 private let processes = """
@@ -218,13 +226,26 @@ func eachAgentOnAMacIsNamedByItsRecordAndElseItsFolder(shell: String) async thro
 @Test func hermesIsFoundByItsCommandLineAndTheProbeIsNot() async throws {
     // The stand-in knows the probe's own number from its environment.
     let arguments = "    1 /sbin/init\n   20 claude\n   30 codex run Hermes-Courier\n   50 python3 hermes-courier worker\n $own sh hermes-courier only-the-probe\n 99 ps only-the-probe"
-    let list = "#!/bin/sh\ncase \"$*\" in *comm=*) printf '%s\\n' '\(processes)' \"$own 1 S sh\" \"99 $own R ps\";; *) printf '%s\\n' \"\(arguments)\";; esac"
+    let list = "#!/bin/sh\ncase \"$*\" in *comm=*) printf '%s\\n' '\(owned(processes))' \"0 $own 1 S sh\" \"0 99 $own R ps\";; *) printf '%s\\n' \"\(arguments)\";; esac"
     let up = try probe(.linux, hermes: "hermes-courier", files: linux(ps: list))
     #expect(try await machine(up, .linux).agentNames == ["claude", "Hermes"])
     // Neither a command line nor a program that is no agent leaves the machine.
     #expect(!up.joined().lowercased().contains("courier") && !up.joined().contains("secret-program"))
     let down = try probe(.linux, hermes: "only-the-probe", files: linux(ps: list))
     #expect(try await machine(down, .linux).agentNames == ["claude", "codex"])
+}
+
+/// Otherwise any account there could keep the probe busy with names until the app takes the machine for offline.
+@Test func onlyTheLoginsOwnAgentsAreNamedAndOnlyForAWhile() async throws {
+    let links = ["proc/20/cwd": "/home/me/shed-cam", "proc/21/cwd": "/home/other/not-this"]
+    let list = "#!/bin/sh\nprintf '%s\\n' '\(owned("1 0 S init\n20 1 S claude"))' '\(owned("21 1 S claude", by: getuid() + 1))'"
+    let lines = try probe(.linux, files: linux(ps: list), links: links)
+    #expect(lines.suffix(2) == ["names 0 20 c2hlZC1jYW0=", "agents 1 0 init/20 1 claude/21 1 claude"])
+    // Each look at this clock is 6 seconds later than the last one.
+    let clock = "#!/bin/sh\necho x >> \"$HOME/looks\"\necho $(($(wc -l < \"$HOME/looks\") * 6))"
+    let three = ["proc/20/cwd": "/a/one", "proc/21/cwd": "/a/two", "proc/22/cwd": "/a/three"]
+    let late = try probe(.linux, files: linux(["bin/date": clock], ps: ps("1 0 S init\n20 1 S claude\n21 1 S claude\n22 1 S claude")), links: three)
+    #expect(late.suffix(2) == ["names 0 20 b25l", "agents 1 0 init/20 1 claude/21 1 claude/22 1 claude"])
 }
 
 /// The colon marks only what the probe itself found.
@@ -235,7 +256,7 @@ func eachAgentOnAMacIsNamedByItsRecordAndElseItsFolder(shell: String) async thro
 
 /// Rather than a count that is too low.
 @Test func aListThatCannotBeReadLeavesTheCountOutAndKeepsTheMemory() async throws {
-    let none = "#!/bin/sh\nexit 1", noArguments = "#!/bin/sh\ncase \"$*\" in *comm=*) printf '%s\\n' '\(processes)';; *) exit 1;; esac"
+    let none = "#!/bin/sh\nexit 1", noArguments = "#!/bin/sh\ncase \"$*\" in *comm=*) printf '%s\\n' '\(owned(processes))';; *) exit 1;; esac"
     for (list, hermes) in [(none, nil), (noArguments, "hermes-courier")] {
         let result = try await machine(try probe(.linux, hermes: hermes, files: linux(ps: list)), .linux)
         #expect(result.agents == nil && result.ram?.percent == 75)
@@ -245,9 +266,9 @@ func eachAgentOnAMacIsNamedByItsRecordAndElseItsFolder(shell: String) async thro
 
 /// Such as a Linux with `hidepid`, where the list starts with the login's own processes.
 @Test func withoutTheProcessesOfOthersTheCountStays() async throws {
-    let list = "#!/bin/sh\necho \"$own 5 S sh\"; echo \"99 $own R ps\""
+    let list = "#!/bin/sh\necho \"0 $own 5 S sh\"; echo \"0 99 $own R ps\""
     #expect(try await machine(try probe(.linux, files: linux(ps: list)), .linux).agents == 0)
-    #expect(try await machine(try probe(.linux, files: linux(ps: list + "; echo '20 5 S claude'")), .linux).agents == 1)
+    #expect(try await machine(try probe(.linux, files: linux(ps: list + "; echo '0 20 5 S claude'")), .linux).agents == 1)
 }
 
 /// The config's texts reach the real shell. None of them runs, and each still finds its process.
@@ -261,7 +282,7 @@ func theConfigIsOnlyData(shell: String) async throws {
     let list = "1 0 S init\n20 1 S $(touch x)\n21 1 S `x`\n22 1 S %s\\n\"é\n23 1 S it"
     let arguments = "    1 init\n   23 x \(hermes) y"
     let stand = "#!/bin/sh\ncase \"$*\" in *comm=*) cat \"$HOME/list\";; *) cat \"$HOME/arguments\";; esac"
-    let lines = try probe(.linux, shell: shell, agents: names, hermes: hermes, files: linux(["list": list + "\n", "arguments": arguments + "\n"], ps: stand))
+    let lines = try probe(.linux, shell: shell, agents: names, hermes: hermes, files: linux(["list": owned(list) + "\n", "arguments": arguments + "\n"], ps: stand))
     #expect(try await machine(lines, .linux, agents: names).agents == 4)
     #expect(!FileManager.default.fileExists(atPath: mark.path))
     #expect(!lines.joined().contains("touch \(mark.path)"))

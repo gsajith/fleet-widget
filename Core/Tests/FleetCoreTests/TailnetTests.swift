@@ -144,10 +144,11 @@ private let allThree = status([shed, porch, cellar])
     #expect(starts[0].map { $0 == "attic-pc" ? "shed-pc" : $0 } == starts[1])
 }
 
-@Test func aPickedMachineGetsTheProbeOfTheSystemTailscaleNames() async throws {
+/// Tailscale can be wrong, and only the command for a PC is safe on every system.
+@Test func onlyAPickedPCGetsItsProbeWithoutAQuestion() async throws {
     let runner = TailnetRunner(clock: FakeClock()) { _ in allThree }
     _ = try await run(runner) { _ in ["cellar-box", "porch-laptop", "shed-pc"] }
-    #expect(runner.started.withLock { $0.map(\.last) } == [RemoteSystem.linux, .macOS, .windows].map(\.command))
+    #expect(runner.started.withLock { $0.map(\.last) } == [RemoteSystem.question, RemoteSystem.question, RemoteSystem.windows.command])
 }
 
 /// Also when the odd name was saved by an earlier run and a widget holds it.

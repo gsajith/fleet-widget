@@ -20,9 +20,10 @@ func unixProbe(for system: RemoteSystem, agentNames: Set<String>, hermes: String
         PATH=/usr/bin:/bin:/usr/sbin:/sbin:/run/current-system/sw/bin
         LC_ALL=C
         own=$$
+        user=$(id -u)
         agents=\(data(agentNames.sorted().joined(separator: "\n")))
         hermes=\(data(hermes ?? ""))
-        export PATH LC_ALL own agents hermes
+        export PATH LC_ALL own user agents hermes
         \(system == .macOS ? macFigures : linuxFigures)
         \(agentLines)
         turn=0
@@ -39,7 +40,8 @@ func unixProbe(for system: RemoteSystem, agentNames: Set<String>, hermes: String
 }
 
 /// As `ThisMac` reads the Mac it runs on, except for the disk: Finder also counts files that macOS deletes when it needs the
-/// room, and no command prints that. Only a laptop has an internal battery. `hw.model` no longer tells.
+/// room, and no command prints that. Only a laptop has an internal battery. `hw.model` no longer tells. `lsof -b` does not ask file systems,
+/// and one that is gone would keep it waiting.
 private let macFigures = #"""
     [ "$(uname)" = Darwin ] || exit
     utf8=en_US.UTF-8
@@ -55,7 +57,7 @@ private let macFigures = #"""
       df -kP / | awk 'NR == 2 { printf "disk %.0f\n", $4 * 1024 }'
       sysctl -n kern.boottime | awk -v now="$(date +%s)" '$3 == "=" && $4 > 0 { printf "up %.0f\n", now - $4 }'
     }
-    folder() { LC_ALL=$utf8 lsof -a -p "$1" -d cwd -Fn | sed -n 's/^n//p'; }
+    folder() { LC_ALL=$utf8 lsof -a -p "$1" -d cwd -b -Fn | sed -n 's/^n//p'; }
     """#
 
 /// Used is what `free` calls used, which is all that is not available. The installed memory is 0, for not known: only
@@ -81,7 +83,8 @@ private let linuxFigures = #"""
 /// problem. One of the two is there also on a Linux that hides the processes of others. The list is missing when it could not
 /// be read.
 ///
-/// `find_agents` prints that list, a "|" and the processes of the agents. `read_record` prints the name and the folder in Claude
+/// `find_agents` prints that list, a "|" and the agents to name. Those of other users count and get no name, and the naming ends
+/// after 10 seconds, so nobody can delay a sample until the app takes the machine for offline. `read_record` prints the name and the folder in Claude
 /// Code's record, a line each, and nothing when the record is broken. Both work on bytes. A character is several in UTF-8,
 /// and all but the first of them go before the others are replaced, which gives one "_" as on Windows.
 private let agentLines = #"""
@@ -97,9 +100,9 @@ private let agentLines = #"""
       }
       $0 == "--" { arguments = 1; next }
       arguments { read = 1; if (index(tolower($0), hermes)) is_hermes[$1] = 1; next }
-      $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 !~ /^[ZXx]/ {
-        pid = $1; order[++last] = pid; parent[pid] = $2
-        sub(/^ *[0-9]+ +[0-9]+ +[^ ]+ +/, ""); sub(/ +$/, ""); sub(/^.*\//, "")
+      $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 !~ /^[ZXx]/ {
+        pid = $2; order[++last] = pid; parent[pid] = $3; user[pid] = $1
+        sub(/^ *[0-9]+ +[0-9]+ +[0-9]+ +[^ ]+ +/, ""); sub(/ +$/, ""); sub(/^.*\//, "")
         program[pid] = $0
       }
       END {
@@ -108,8 +111,8 @@ private let agentLines = #"""
         for (i = 1; i <= last; i++) {
           pid = order[i]
           if (pid in is_hermes && !started_by_own(pid)) marked[pid] = 1
-          else if (program[pid] in names) agents = agents " " pid
-          else continue
+          else if (!(program[pid] in names)) continue
+          else if (user[pid] == ENVIRON["user"]) agents = agents " " pid
           for (; pid in parent && !(pid in keep); pid = parent[pid]) keep[pid] = 1
         }
         for (i = 1; i <= last; i++) {
@@ -181,11 +184,13 @@ private let agentLines = #"""
     }
     list_agents() {
       list=$({
-        LC_ALL=$utf8 ps -A -ww -o pid= -o ppid= -o stat= -o comm=
+        LC_ALL=$utf8 ps -A -ww -o uid= -o pid= -o ppid= -o stat= -o comm=
         [ -z "$hermes" ] || { echo --; LC_ALL=$utf8 ps -A -ww -o pid= -o args=; }
       } | awk "$find_agents")
       names=
+      end=$(($(date +%s) + 10))
       for pid in ${list#*|}; do
+        [ "$(date +%s)" -lt $end ] || break
         name=$(name_of "$pid" | head -c 800 | base64 | tr -d '\n')
         [ -z "$name" ] || names="$names,0 $pid $name"
       done
