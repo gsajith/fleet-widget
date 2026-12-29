@@ -3,6 +3,11 @@
 A medium macOS widget that shows how your machines are doing. For now it shows the Mac it runs on:
 its name, whether it is online, RAM in use and the number of open Claude Code and Codex sessions.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/widget-dark.png">
+  <img src="docs/screenshots/widget-light.png" width="344" alt="The widget in demo mode, with two made-up machines side by side">
+</picture>
+
 A background app with no Dock icon and no menu bar item reads the Mac every 5 seconds and saves the
 result for the widget. macOS limits how often a widget redraws, so the app asks for a reload every
 30 minutes and the numbers on the widget can be that old.
