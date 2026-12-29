@@ -245,7 +245,7 @@ checkout or worktree registered its own copy. `scripts/cleanup.sh` lists what th
 A macOS update can remove it, and the widget then draws a plain background. This is expected, and nothing
 in the setup is wrong.
 
-**A widget says "Trust its host key", "Its host key changed", "Needs an SSH key" or "Turn on SSH server".** The machine
+**A widget says "Check its host key", "Needs an SSH key" or "Turn on SSH server".** The machine
 came from Tailscale and the connection failed. The [README](README.md#pick-a-machine-from-tailscale) says what each one needs. The app
 tries again by itself.
 

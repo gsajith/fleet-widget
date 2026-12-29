@@ -100,8 +100,7 @@ A detected machine that refuses the connection says what to do in place of when 
 
 | The widget says | What to do |
 |---|---|
-| Trust its host key | Run `ssh <name>` in Terminal. Compare the fingerprint with the machine's own and answer yes only if they match. If SSH warns about the key instead of asking, stop and find out why |
-| Its host key changed | The machine was set up again, or another one answers in its place. Find out which before you trust the new key |
+| Check its host key | Run `ssh <name>` in Terminal. For a new key, compare the fingerprint with the machine's own and answer yes only if they match. If SSH warns that the key has changed, stop: the machine was set up again, or another one answers in its place. Find out which first |
 | Needs an SSH key | The machine refused the login. Put your public key on it, and check the user name in `~/.ssh/config` |
 | Turn on SSH server | The machine is up and nothing answers on its SSH port |
 

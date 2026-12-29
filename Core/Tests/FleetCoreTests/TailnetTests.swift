@@ -228,13 +228,8 @@ private let allThree = status([shed, porch, cellar])
 }
 
 @Test(arguments: [
-    ("No ED25519 host key is known for shed-pc and you have requested strict checking.\nHost key verification failed.\n", "Trust its host key"),
-    ("@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\nHost key verification failed.\n", "Its host key changed"),
-    ("@       WARNING: REVOKED HOST KEY DETECTED!               @\nHost key verification failed.\n", "Its host key changed"),
-    (
-        "Received disconnect from 100.64.0.9 port 22:2: No key, host key is known for\nHost key verification failed.\n",
-        "Its host key changed"
-    ),
+    ("No ED25519 host key is known for shed-pc and you have requested strict checking.\nHost key verification failed.\n", "Check its host key"),
+    ("@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\nHost key verification failed.\n", "Check its host key"),
     ("me@shed-pc: Permission denied (publickey,password,keyboard-interactive).\n", "Needs an SSH key"),
     ("Received disconnect from 100.64.0.9 port 22:2: Too many authentication failures\n", "Needs an SSH key"),
     ("ssh: connect to host shed-pc port 22: Connection refused\n", "Turn on SSH server"),

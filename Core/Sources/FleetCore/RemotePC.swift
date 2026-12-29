@@ -225,12 +225,9 @@ struct RemotePC {
 
     /// What a person has to do before `ssh` gets in. Nil when it is something else, such as a machine that is off.
     private static func fix(for errors: String) -> String? {
-        let lines = errors.split(whereSeparator: \.isNewline)
-        // `ssh` ends with this line for every key it does not accept. Unless it says that it knows none, another
-        // machine may be answering in this one's place. Whole lines, because `ssh` can quote the other side in one.
-        if lines.contains("Host key verification failed.") {
-            return lines.contains { $0.hasPrefix("No ") && $0.contains(" host key is known for ") } ? "Trust its host key" : "Its host key changed"
-        }
+        // The same words for an unknown and for a changed key: the other side can write to this text too, and must not
+        // choose between advice to trust it and a warning.
+        if errors.contains("Host key verification failed") { return "Check its host key" }
         if errors.contains("Permission denied (") || errors.contains("Too many authentication failures") { return "Needs an SSH key" }
         if errors.contains("Connection refused") { return "Turn on SSH server" }
         return nil
