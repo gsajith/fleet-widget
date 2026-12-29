@@ -14,7 +14,7 @@ private struct StandInGlass: View {
     }
 }
 
-/// Draws widgets side by side at their real size, without placing one on the desktop.
+/// Draws widgets side by side and the panel, all at their real size, without opening anything.
 @MainActor
 func saveScreenshots(to folder: URL) throws {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -35,21 +35,28 @@ func saveScreenshots(to folder: URL) throws {
     ]
     for (name, readings) in states {
         for scheme in [ColorScheme.light, .dark] {
-            let renderer = ImageRenderer(
-                content: HStack(spacing: 16) {
+            try save(
+                HStack(spacing: 16) {
                     ForEach(readings.indices, id: \.self) { index in
                         FleetView(reading: readings[index])
                             .frame(width: 164, height: 164)
                             .background { StandInGlass() }
                     }
                 }
-                .environment(\.widgetRenderingMode, name == "one-color" ? .accented : .fullColor)
-                .environment(\.colorScheme, scheme))
-            renderer.scale = 2
-            guard let image = renderer.cgImage,
-                let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
-            else { throw CocoaError(.fileWriteUnknown) }
-            try png.write(to: folder.appending(path: "\(name)-\(scheme == .light ? "light" : "dark").png"))
+                .environment(\.widgetRenderingMode, name == "one-color" ? .accented : .fullColor),
+                as: name, scheme, to: folder)
         }
     }
+    for scheme in [ColorScheme.light, .dark] {
+        try save(PanelCards(machines: machines, columns: machines.count) { StandInGlass() }, as: "panel", scheme, to: folder)
+    }
+}
+
+@MainActor private func save(_ view: some View, as name: String, _ scheme: ColorScheme, to folder: URL) throws {
+    let renderer = ImageRenderer(content: view.environment(\.colorScheme, scheme))
+    renderer.scale = 2
+    guard let image = renderer.cgImage,
+        let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    else { throw CocoaError(.fileWriteUnknown) }
+    try png.write(to: folder.appending(path: "\(name)-\(scheme == .light ? "light" : "dark").png"))
 }

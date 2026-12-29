@@ -12,7 +12,7 @@ import SwiftUI
 
     private let window = PanelWindow(
         contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-    private let cards = NSHostingView(rootView: PanelCards(machines: [], columns: 1))
+    private let cards = NSHostingView(rootView: PanelContent(machines: [], columns: 1))
     /// Where the click was. Nil while the panel is closed.
     private var place: (point: CGPoint, screen: CGRect)?
     private var machine: String?
@@ -45,8 +45,8 @@ import SwiftUI
         guard let place, let snapshot else { return }
         let machines = snapshot.machines(startingWith: machine)
         let layout = PanelLayout(cards: machines.count, in: place.screen)
-        cards.rootView = PanelCards(machines: machines, columns: layout.columns)
-        window.setFrame(layout.frame(near: place.point), display: true)
+        cards.rootView = PanelContent(machines: machines, columns: layout.columns)
+        window.setFrame(layout.frame(near: place.point).insetBy(dx: -PanelContent.shadowRoom, dy: -PanelContent.shadowRoom), display: true)
         guard !window.isVisible else { return }
         window.animationBehavior = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .none : .utilityWindow
         window.makeKeyAndOrderFront(nil)
@@ -71,10 +71,22 @@ private final class PanelWindow: NSPanel {
     override func cancelOperation(_ sender: Any?) { close() }
 }
 
-/// The widget's own card in its large size, one for each machine.
-struct PanelCards: View {
+private struct PanelContent: View {
+    /// The glass casts a soft shadow, which the window's edge would cut off.
+    static let shadowRoom: CGFloat = 24
     let machines: [Machine]
     let columns: Int
+
+    var body: some View {
+        PanelCards(machines: machines, columns: columns) { Glass() }.padding(Self.shadowRoom)
+    }
+}
+
+/// The widget's own card in its large size, one for each machine.
+struct PanelCards<Backing: View>: View {
+    let machines: [Machine]
+    let columns: Int
+    @ViewBuilder let glass: () -> Backing
 
     var body: some View {
         LazyVGrid(
@@ -84,7 +96,7 @@ struct PanelCards: View {
             ForEach(machines, id: \.name) { machine in
                 MachineCard(machine: machine, size: .large)
                     .frame(width: PanelLayout.card.width, height: PanelLayout.card.height)
-                    .background { Glass() }
+                    .background { glass() }
             }
         }
     }
