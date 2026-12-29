@@ -146,7 +146,8 @@ The app reads Windows PCs over SSH. There is no reader for a Linux machine or an
 Setting up the SSH server, the key and the alias is theirs to do or to ask you for. Then check the alias:
 
 ```sh
-ssh -o BatchMode=yes -o StrictHostKeyChecking=yes attic-pc 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory"'
+echo '$env:PSModulePath = "$PSHOME/Modules"; (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory' |
+  ssh -o BatchMode=yes -o StrictHostKeyChecking=yes attic-pc 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command -'
 ```
 
 Works when it prints one number and asks nothing. Otherwise the message says what is missing:
