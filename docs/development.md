@@ -39,7 +39,7 @@ Run `scripts/cleanup.sh` in your worktree before you report a clean Mac. It list
 registered apps and widgets, preview copies, the data of preview and live copies, and processes.
 `scripts/cleanup.sh --remove` removes them. It leaves the real app and its data alone. It knows the
 copies by what is in `build/`, so keep that folder until it has run. The apps built there remain, and
-macOS registers them again, so delete `build/` afterwards.
+macOS registers them again, so delete `build/` once nothing else is left.
 
 `scripts/cleanup.sh --stale` lists registrations whose build folder is gone, such as from a removed
 worktree, and `--stale --remove` unregisters them.

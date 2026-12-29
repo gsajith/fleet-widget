@@ -235,7 +235,8 @@ done <<< "$found"
 if [ "$left" = 0 ]; then
   if [ -n "$stale" ]; then echo "No stale registration is left."; else echo "Nothing of this worktree is left."; fi
 fi
-if [ "${1:-}" = --remove ] && [ -d "$root/build" ] &&
+# Not while something is left: the copies are still known by what is in build/.
+if [ "$left" = 0 ] && [ -z "$stale" ] && [ "${1:-}" = --remove ] && [ -d "$root/build" ] &&
   [ -n "$(find "$root/build" -type d -name '*.app' -prune -print)" ]; then
   echo "The built apps in build/ remain, and macOS will register them again. Delete build/ to stop that."
 fi

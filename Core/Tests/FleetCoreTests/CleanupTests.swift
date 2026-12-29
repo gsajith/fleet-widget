@@ -290,3 +290,19 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     #expect(removed.status == 0, "\(removed.said)")
     #expect(!mac.has(container))
 }
+
+@Test func buildIsNotCalledSafeToDeleteWhileDataIsLeft() throws {
+    let mac = try Mac()
+    let locked = mac.home + "/Library/Group Containers/" + realGroup + ".live9/locked"
+    defer {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked)
+        try? FileManager.default.removeItem(atPath: mac.top)
+    }
+    try mac.app(mac.tree + "/build/live/FleetWidget.app", id: "dev.fleetwidget.live9", group: realGroup + ".live9")
+    try mac.write(locked + "/file", "")
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked)
+
+    let removed = try mac.cleanUp("--remove")
+    #expect(removed.status == 1, "\(removed.said)")
+    #expect(!removed.said.contains("Delete build/"))
+}
