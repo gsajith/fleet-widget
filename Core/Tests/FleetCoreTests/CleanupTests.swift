@@ -202,3 +202,22 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     #expect(removed.status == 0, "\(removed.said)")
     #expect(mac.has(theirs) && mac.has(shared))
 }
+
+@Test func aCopyOfAnyShapeKeepsItsData() throws {
+    let mac = try Mac()
+    defer { try? FileManager.default.removeItem(atPath: mac.top) }
+    let shared = try mac.container(realGroup + ".live")
+    try mac.app(mac.tree + "/build/live/L.app", id: "dev.fleetwidget.mine", group: realGroup + ".live")
+    // In a subfolder, and with an identifier that no build here could have.
+    let filed = mac.home + "/Applications/Kept/Filed.app"
+    try mac.app(filed, id: "dev.fleetwidget.odd_name", group: realGroup + ".live")
+    try mac.register(filed, id: "dev.fleetwidget.odd_name")
+    let widget = mac.home + "/Library/Containers/dev.fleetwidget.x.widget/Data/file"
+    try mac.write(widget, "")
+    try mac.app(mac.tree + "/build/x/X.app", id: "dev.fleetwidget.x", group: realGroup + ".x")
+    try mac.app(mac.home + "/Applications/X.app", id: "dev.fleetwidget.x.widget", group: realGroup + ".other")
+
+    let removed = try mac.cleanUp("--remove")
+    #expect(removed.status == 0, "\(removed.said)")
+    #expect(mac.has(shared) && mac.has(widget))
+}

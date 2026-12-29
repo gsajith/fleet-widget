@@ -21,10 +21,11 @@ key() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2> /dev/
 
 # Identifiers and groups end up in paths that get removed, so anything with another shape is ignored.
 # Identifiers are lowercased: the file system ignores case, and the real app's guard must too.
+lower() { tr '[:upper:]' '[:lower:]' <<< "$1"; }
 id_of() {
   local id
-  id=$(key "$1" CFBundleIdentifier | tr '[:upper:]' '[:lower:]')
-  [[ ! $id =~ ^dev\.fleetwidget\.[a-z0-9-]+(\.widget)?$ ]] || printf '%s' "$id"
+  id=$(lower "$(key "$1" CFBundleIdentifier)")
+  [[ ! $id =~ ^dev\.fleetwidget\.[a-z0-9-]+(\.widget)?$ ]] || printf '%s' "${id%.widget}"
 }
 group_of() {
   local group
@@ -40,7 +41,6 @@ holds_data() {
   [ -n "$files" ]
 }
 
-lower() { tr '[:upper:]' '[:lower:]' <<< "$1"; }
 # A build stamp is a number. Anything else is left out.
 stamp_of() {
   local stamp
@@ -58,25 +58,32 @@ scan() {
     /^path:/ { sub(/^path: +/, ""); sub(/ \(0x[0-9a-f]+\)$/, ""); path = $0 }
     /^identifier:/ && path != "" && NF == 2 {
       id = tolower($2)
-      if (id ~ /^dev\.fleetwidget\.[a-z0-9-]+(\.widget)?$/) print id "\t" path
+      if (id ~ /^dev\.fleetwidget\./) print id "\t" path
     }
   ') || return 2
 
   # What copies from elsewhere use: their identifiers and their groups.
   local ids=() groups=() stamps=" " installed=() others=" " other_groups=" "
+  # Any copy that is not this worktree's counts, whatever its identifier or name looks like.
+  theirs() {
+    local id
+    id=$(lower "$(key "$1" CFBundleIdentifier)")
+    others+="${id%.widget} "
+    other_groups+="$(lower "$(key "$1" AppGroup)") "
+  }
   while IFS=$tab read -r id path; do
     [[ $path == "$root/"* ]] || continue
     printf 'registered\t%s\n' "$path"
-    ids+=("${id%.widget}")
+    [[ ! $id =~ ^dev\.fleetwidget\.[a-z0-9-]+(\.widget)?$ ]] || ids+=("${id%.widget}")
   done <<< "$registered"
 
   while IFS= read -r -d '' app; do
     id=$(id_of "$app")
     [ -n "$id" ] || continue
-    ids+=("${id%.widget}")
+    ids+=("$id")
     groups+=("$(group_of "$app")")
     stamp=$(stamp_of "$app")
-    [ -z "$stamp" ] || stamps+="${id%.widget}:$stamp "
+    [ -z "$stamp" ] || stamps+="$id:$stamp "
   done < <([ ! -d "$root/build" ] || find "$root/build" -type d -name '*.app' -prune -print0)
   # preview.sh notes each stamp it builds, so a copy is still known after its build folder changed.
   for path in "$root/build/"*.stamps; do
@@ -86,26 +93,31 @@ scan() {
     done < "$path"
   done
 
-  for app in "$HOME/Applications/"*.app; do
+  while IFS= read -r -d '' app; do
     id=$(id_of "$app")
-    [ -n "$id" ] || continue
     stamp=$(stamp_of "$app")
     # A name with a tab or a newline would break the list, so such a copy is never taken as ours.
-    if [ "$id" != "$real_id" ] && [ -n "$stamp" ] && [[ $stamps == *" $id:$stamp "* ]] && [[ $app != *[$'\n\t']* ]]; then
+    if [ -n "$id" ] && [ "$id" != "$real_id" ] && [ -n "$stamp" ] && [[ $stamps == *" $id:$stamp "* ]] &&
+      [[ ${app%/*} == "$HOME/Applications" && $app != *[$'\n\t']* ]]; then
       printf 'installed\t%s\n' "$app"
       installed+=("$app")
       ids+=("$id")
       groups+=("$(group_of "$app")")
     else
-      others+="$id "
-      other_groups+="$(lower "$(group_of "$app")") "
+      theirs "$app"
     fi
-  done
-  # A copy built elsewhere with the same identifier or group shares the data.
-  while IFS=$tab read -r id path; do
-    [ -n "$path" ] && [[ $path != "$root/"* ]] && [[ $path != "$HOME/Applications/"* ]] && [ -e "$path" ] || continue
+  done < <([ ! -d "$HOME/Applications" ] || find "$HOME/Applications" -type d -name '*.app' -prune -print0)
+  # A copy built or kept elsewhere with the same identifier or group shares the data.
+  local line
+  while IFS= read -r line; do
+    path=${line#*"$tab"}
+    [ -n "$path" ] && [[ $path != "$root/"* ]] && [ -e "$path" ] || continue
+    for app in ${installed[@]+"${installed[@]}"}; do
+      [[ $path != "$app" && $path != "$app/"* ]] || continue 2
+    done
+    id=${line%%"$tab"*}
     others+="${id%.widget} "
-    other_groups+="$(lower "$(group_of "$path")") "
+    theirs "$path"
   done <<< "$registered"
 
   for id in ${ids[@]+"${ids[@]}"}; do
