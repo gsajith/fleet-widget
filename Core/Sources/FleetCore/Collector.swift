@@ -58,14 +58,19 @@ public struct Collector: Sendable {
         var remotes = config.remotes.map { remote in
             RemotePC(remote, runner: runner, saved: savedPCs.first { $0.name == remote.name })
         }
-        // By machine name, with this Mac's apart from a PC's. Kept here and not in the last snapshot,
+        // By machine name and figure, with this Mac's apart from a PC's. Kept here and not in the last snapshot,
         // which has no line when a read failed.
-        func key(_ index: Int, _ machine: Machine) -> String { (index == 0 ? "mac " : "pc ") + machine.name }
-        var lines: [String: RAMLine] = [:]
+        let figures: [(name: String, path: WritableKeyPath<Machine, Memory?>)] = [("ram", \.ram), ("vram", \.vram)]
+        func key(_ index: Int, _ machine: Machine, _ figure: String) -> String {
+            "\(figure) \(index == 0 ? "mac" : "pc") \(machine.name)"
+        }
+        var lines: [String: MemoryLine] = [:]
         for (index, machine) in (earlier?.machines ?? []).enumerated() {
-            // An offline PC's line ends when it was last seen.
-            lines[key(index, machine)] = RAMLine(
-                points: machine.ram?.history ?? [], endsAt: machine.lastSeen ?? earlier!.takenAt)
+            for figure in figures {
+                // An offline PC's line ends when it was last seen.
+                lines[key(index, machine, figure.name)] = MemoryLine(
+                    points: machine[keyPath: figure.path]?.history ?? [], endsAt: machine.lastSeen ?? earlier!.takenAt)
+            }
         }
         var pictures = pictures
         var last = earlier
@@ -83,14 +88,16 @@ public struct Collector: Sendable {
                 var machines = [mac]
                 for index in remotes.indices { machines.append(remotes[index].sample(at: takenAt)) }
                 for (index, machine) in machines.enumerated() {
-                    guard let ram = machine.ram else { continue }
-                    var line = lines[key(index, machine), default: RAMLine()]
-                    // A PC without a new sample shows its last figure, which is no new point.
-                    if machine.lastSeen == nil || machine.lastSeen == takenAt {
-                        line.add(Double(ram.used) / Double(ram.installed), at: takenAt)
-                        lines[key(index, machine)] = line
+                    for figure in figures {
+                        guard let memory = machine[keyPath: figure.path] else { continue }
+                        var line = lines[key(index, machine, figure.name), default: MemoryLine()]
+                        // A PC without a new sample shows its last figure, which is no new point.
+                        if machine.lastSeen == nil || machine.lastSeen == takenAt {
+                            line.add(Double(memory.used) / Double(memory.installed), at: takenAt)
+                            lines[key(index, machine, figure.name)] = line
+                        }
+                        machines[index][keyPath: figure.path]!.history = line.points
                     }
-                    machines[index].ram!.history = line.points
                 }
                 let copies = await pictures?.update(for: machines.map(\.name)) ?? [:]
                 for index in machines.indices { machines[index].picture = copies[machines[index].name] }
@@ -113,8 +120,8 @@ public struct Collector: Sendable {
     }
 }
 
-/// The last hour of one machine's RAM, a point for each minute of the clock.
-private struct RAMLine {
+/// The last hour of one machine's RAM or VRAM, a point for each minute of the clock.
+private struct MemoryLine {
     /// Oldest first. Nil for a minute without a sample.
     private(set) var points: [Double?] = []
     /// The minute of the last point, since 2001.
