@@ -1,5 +1,9 @@
 import Foundation
 
+/// Set in the copy that `./run.sh preview` installs, and different on every run. Nil in the real app.
+let previewStamp: String? = (Bundle.main.object(forInfoDictionaryKey: "PreviewStamp") as? String)
+    .flatMap { $0.isEmpty ? nil : $0 }
+
 /// The snapshot in the app group container, written by the app and read by the widget.
 enum SnapshotFile {
     static let url = groupFolder.appending(path: "snapshot.json")

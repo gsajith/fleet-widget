@@ -12,12 +12,13 @@ struct FleetView: View {
     var body: some View {
         switch reading {
         case .machine(let machine): MachineCard(machine: machine, wallpaper: wallpaper)
-        case .removed(let name): message(name, "Removed from your machines.")
+        case .removed(let name): message(name, "Removed from your machines.", stamp: previewStamp)
         case .none: message("No readings yet", "Open Fleet Widget to start.")
         }
     }
 
-    private func message(_ title: String, _ detail: String) -> some View {
+    /// No readings yet gets no stamp: the preview's check wants the made-up machines to have arrived.
+    private func message(_ title: String, _ detail: String, stamp: String? = nil) -> some View {
         VStack(spacing: 4) {
             Text(title).font(.headline).lineLimit(2)
             Text(detail).font(.subheadline).foregroundStyle(.secondary)
@@ -26,8 +27,14 @@ struct FleetView: View {
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { CardGlass() }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(stamped("\(title). \(detail)", stamp))
     }
+}
+
+/// The preview's check reads the stamp here, to tell this build's drawing from an older one.
+private func stamped(_ label: String, _ stamp: String?) -> String {
+    label + (stamp.map { ", preview \($0)" } ?? "")
 }
 
 /// One machine on its own piece of glass: picture, name and running agents, installed sizes, then RAM
@@ -71,7 +78,7 @@ struct MachineCard: View {
         .overlay(alignment: .topLeading) { status.padding(14) }
         .background { CardGlass() }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(machine.sentence)
+        .accessibilityLabel(stamped(machine.sentence, previewStamp))
     }
 
     /// The clear and tinted appearances of macOS draw everything in one color, which would turn the
