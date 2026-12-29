@@ -41,6 +41,7 @@ private func firstSnapshot(_ answers: [String: String]) async throws -> Snapshot
     #expect(mac.kind == .laptop)
     #expect(mac.online)
     #expect(mac.ram == Memory(used: 628_576 * 16384, installed: 17_179_869_184))
+    #expect(mac.vram == nil)
 }
 
 @Test(arguments: [

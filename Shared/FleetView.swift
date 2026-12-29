@@ -23,7 +23,8 @@ struct FleetView: View {
     }
 }
 
-/// One machine: symbol, online dot, name, RAM and running agents.
+/// One machine: symbol and online dot, name and running agents, then RAM and VRAM as columns. VRAM
+/// is a second column and not a second row, so cards with and without it line up.
 struct MachineCard: View {
     let machine: Machine
 
@@ -38,34 +39,36 @@ struct MachineCard: View {
                     .frame(width: 9, height: 9)
             }
             Spacer(minLength: 4)
-            Text(machine.name).font(.headline).lineLimit(1)
-            Spacer(minLength: 4)
-            VStack(spacing: 5) {
-                if let ram = machine.ram {
-                    row("RAM", total: "\(ram.installedGB) GB", "\(ram.percent)%")
-                    bar(Double(ram.percent) / 100)
-                }
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(machine.name).font(.headline)
+                Spacer(minLength: 4)
                 if let agents = machine.agents {
-                    row("Agents", "\(agents)")
+                    Image(systemName: "terminal").font(.caption).foregroundStyle(.secondary)
+                    Text("\(agents)").font(.callout).fontWeight(.semibold).monospacedDigit()
                 }
             }
+            .lineLimit(1)
+            HStack(spacing: 12) {
+                if let ram = machine.ram { column("RAM", ram) }
+                if let vram = machine.vram { column("VRAM", vram) }
+            }
+            .padding(.top, 6)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(machine.sentence)
     }
 
-    /// The total is the quieter text beside the label, in the smallest size macOS uses (10 pt).
-    private func row(_ label: String, total: String? = nil, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(label).foregroundStyle(.secondary)
-            if let total {
-                Text(total).font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Text(value).fontWeight(.semibold).monospacedDigit()
+    /// The quiet lines use the smallest text size of macOS, 10 pt.
+    private func column(_ label: String, _ memory: Memory) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text("\(memory.percent)%").font(.title3).fontWeight(.semibold).monospacedDigit()
+            Text("of \(memory.installedGB) GB").font(.caption).foregroundStyle(.secondary)
+            bar(Double(memory.percent) / 100).padding(.top, 5)
         }
-        .font(.callout)
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func bar(_ fraction: Double) -> some View {
@@ -74,6 +77,6 @@ struct MachineCard: View {
                 GeometryReader { Capsule().fill(.primary).frame(width: $0.size.width * fraction) }
             }
             .clipShape(.capsule)
-            .frame(height: 5)
+            .frame(height: 4)
     }
 }

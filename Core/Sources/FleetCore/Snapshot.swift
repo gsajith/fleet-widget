@@ -32,6 +32,8 @@ public struct Machine: Codable, Equatable, Sendable {
     public var kind: Kind
     public var online: Bool
     public var ram: Memory?
+    /// The memory of a GPU that has its own. Nil on a machine whose GPU shares the RAM.
+    public var vram: Memory?
     /// Open agent sessions.
     public var agents: Int?
 }
@@ -56,6 +58,7 @@ extension Machine {
             name,
             online ? "online" : "offline",
             ram.map { "RAM \($0.percent) percent of \($0.installedGB) gigabytes" },
+            vram.map { "VRAM \($0.percent) percent of \($0.installedGB) gigabytes" },
             agents.map { $0 == 1 ? "1 agent" : "\($0) agents" },
         ]
         .compactMap { $0 }
@@ -74,7 +77,8 @@ extension Snapshot {
                     ram: Memory(used: 42_600_000_000, installed: 64 * 1_073_741_824), agents: 4),
                 Machine(
                     name: "Attic PC", kind: .desktop, online: true,
-                    ram: Memory(used: 13_100_000_000, installed: 32 * 1_073_741_824), agents: 1),
+                    ram: Memory(used: 13_100_000_000, installed: 32 * 1_073_741_824),
+                    vram: Memory(used: 12_200_000_000, installed: 16 * 1_073_741_824), agents: 1),
             ])
     }
 }
