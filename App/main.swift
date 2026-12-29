@@ -17,10 +17,10 @@ import WidgetKit
 let log = Logger(subsystem: "dev.fleetwidget.app", category: "app")
 let app = NSApplication.shared
 
-/// Whether the first run turns on Open at login. After that the gear decides.
+/// Whether the first run turns on Open at login. After that the panel's menu decides.
 let opensAtLoginByDefault = true
 let openAtLogin = OpenAtLogin(item: SystemLoginItem(), defaults: .standard)
-let fleetPanel = Panel(gear: GearMenu(openAtLogin: openAtLogin))
+let fleetPanel = Panel(menu: PanelMenu(openAtLogin: openAtLogin))
 
 /// Opens the panel for a click on a widget. The click starts the app when it was not running.
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
