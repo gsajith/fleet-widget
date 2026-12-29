@@ -37,7 +37,9 @@ public struct MachinePictures: Sendable {
             guard let newest = matches.compactMap(Source.init).max(by: { $0.changed < $1.changed }) else { continue }
             if await copy(newest) { found[machine] = newest.copyName }
         }
-        for old in (try? FileManager.default.contentsOfDirectory(atPath: copies.path)) ?? [] where !found.values.contains(old) {
+        // Only names that this type gives, so that no other file can go, whatever the folder turns out to be.
+        for old in (try? FileManager.default.contentsOfDirectory(atPath: copies.path)) ?? []
+        where old.wholeMatch(of: /[0-9a-f]{64}\.heic/) != nil && !found.values.contains(old) {
             try? FileManager.default.removeItem(at: copies.appending(path: old))
         }
         return found

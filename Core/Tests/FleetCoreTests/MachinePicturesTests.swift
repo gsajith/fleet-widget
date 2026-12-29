@@ -96,6 +96,14 @@ func aPictureNamedAfterAMachineIsInTheSnapshotWithinTenSeconds(file: String, typ
     #expect(album.copyNames.isEmpty)
 }
 
+@Test func onlyCopiesAreCleanedUp() async throws {
+    let album = try Album()
+    try FileManager.default.createDirectory(at: album.copies.appending(path: "a folder"), withIntermediateDirectories: true)
+    try Data("not ours".utf8).write(to: album.copies.appending(path: "holiday.heic"))
+    _ = try await album.pictures()
+    #expect(Set(album.copyNames) == ["a folder", "holiday.heic"])
+}
+
 @Test func aReplacedPictureGetsANewCopy() async throws {
     let album = try Album()
     try album.draw(40, as: "Studio Laptop.png")
