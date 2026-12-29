@@ -47,7 +47,7 @@ the commands this app runs inside WSL run from an elevated session.
 
 1. `mkdir -p ~/Library/Application\ Support/FleetWidget`
 2. `cp config.example.json ~/Library/Application\ Support/FleetWidget/config.json`, then edit it.
-3. `pkill -x FleetWidget; open -g ~/Applications/FleetWidget.app`, because the app reads the file when it
+3. `pkill -x FleetWidget; sleep 2; open -g ~/Applications/FleetWidget.app`, because the app reads the file when it
    starts.
 
 | Field | What it holds |

@@ -21,6 +21,8 @@ Put them only where they belong. Git ignores `Local.xcconfig` (the team), `build
 config and the pictures live outside the clone, in `~/Library/Application Support/FleetWidget`. Before a
 commit, `git status --short` lists none of your setup.
 
+The path of the snapshot in step 4 holds the team identifier, so leave it out of what you report too.
+
 ## 1. Check the Mac
 
 ```sh
@@ -57,21 +59,24 @@ With `0`:
 > and pick Apple Development. Tell me when it is in the list."
 
 Nobody has tested this app with a free personal team, the kind an Apple Account has without a paid
-developer membership. Tell a person who has only that before they start. The project uses no provisioning
-profile and no registered app group, but whether macOS runs and shows the result is unknown.
+developer membership. Xcode lists it as "Personal Team" under Settings, Accounts. Tell a person
+who has only that before they start. The project uses no provisioning profile and no registered app group,
+but whether macOS runs and shows the result is unknown.
 
 With `1`, this writes the team into `Local.xcconfig` without printing it:
 
 ```sh
 cp Local.example.xcconfig Local.xcconfig
-team=$(security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject -nameopt multiline | sed -n 's/^ *organizationalUnitName *= *//p')
+team=$(security find-certificate -a -c "Apple Development" -p | openssl crl2pkcs7 -nocrl -certfile /dev/stdin |
+  openssl pkcs7 -print_certs -noout | grep -oE 'OU ?= ?[A-Z0-9]{10}' | grep -oE '[A-Z0-9]{10}$' | sort -u)
 sed -i '' "s/^DEVELOPMENT_TEAM = .*/DEVELOPMENT_TEAM = $team/" Local.xcconfig
 grep -cE '^DEVELOPMENT_TEAM = [A-Z0-9]{10}$' Local.xcconfig
 ```
 
 Works when the last command prints `1` and `grep -c ABCDE12345 Local.xcconfig` prints `0`.
 
-With `2` or more, or when that check fails, run only the `cp` line, then:
+The check fails when the keychain holds certificates of several teams, also expired ones. Then, or with `2` or
+more, run only the `cp` line and:
 
 > **Ask the person**: "Which team should sign the app? Open Keychain Access, double-click the Apple Development
 > certificate you want to use and copy its Organizational Unit. Put it in `Local.xcconfig` in place of
@@ -122,8 +127,8 @@ macOS protects this folder. If a command stands still or says `Operation not per
 > **Ask the person**: "The app is running. Now add its widget: right-click an empty part of the desktop, choose
 > Edit Widgets, search for Fleet Widget and drag it to the desktop. It shows this Mac. Tell me what you see."
 
-Works when they see the name of this Mac and its RAM. The setup is complete here. Offer steps 6 and 7, and do
-them only when they want them.
+Works when they see the name of this Mac and its RAM. The setup is complete here. If they want
+to add it later, go on and name it as open at the end. Offer steps 6 and 7, and do them only when they want them.
 
 ## 6. Add a Windows PC (optional)
 
@@ -153,7 +158,10 @@ Works when it prints one number and asks nothing. Otherwise the message says wha
 > **Ask the person** (host key): "Your Mac has not met this PC yet. Please run `ssh attic-pc` in Terminal, compare
 > the fingerprint with the PC's own, and answer yes only if they match. Then close it and tell me."
 
-Then write the config. Stop if the file exists, and edit that one instead:
+When they want the config before the PC can be reached, write it anyway. The PC then shows `"online" => false` with
+no `problem`, and connects by itself once the check passes.
+
+Then write the config. If the file exists already, `cp -n` keeps it, and you edit that one:
 
 ```sh
 mkdir -p ~/Library/Application\ Support/FleetWidget
@@ -161,10 +169,11 @@ cp -n config.example.json ~/Library/Application\ Support/FleetWidget/config.json
 ```
 
 Replace every example value in it with theirs, and remove the `name` and `hermes` fields they do not need. The
-[README](README.md#add-a-windows-pc) has a table of all fields. The app reads the file only when it starts:
+[README](README.md#add-a-windows-pc) has a table of all fields. The app reads the file only when
+it starts. Without the pause, macOS can refuse to open it with error -600:
 
 ```sh
-pkill -x FleetWidget; while pgrep -xq FleetWidget; do sleep 0.1; done; open -g ~/Applications/FleetWidget.app
+pkill -x FleetWidget; sleep 2; open -g ~/Applications/FleetWidget.app
 ```
 
 Wait 30 seconds, then run the `plutil` line of step 4 again. Works when the PC is listed with `"online" => true`
