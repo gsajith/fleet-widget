@@ -7,9 +7,15 @@ public struct WallpaperCopy {
     /// The longer side in pixels. The laptop's screen on the card is about 170 pixels wide.
     private static let size = 480
 
+    /// Seconds until a picture that could not be read is tried again. A permission can come later,
+    /// and it changes neither the path nor the date.
+    private static let retryInterval: TimeInterval = 60
+
     private let copy: URL
-    /// What the copy was made from. The date tells a new picture at the same path.
+    /// What was last read. The date tells a new picture at the same path.
     private var last: Source?
+    /// When reading it failed. Nil when it was copied.
+    private var failed: Date?
 
     private struct Source: Equatable {
         let picture: URL
@@ -21,21 +27,25 @@ public struct WallpaperCopy {
     }
 
     /// Brings the copy in line with the wallpaper, or removes it when there is none that can be read.
-    /// A picture that was copied is read again only after a change, so this can run with every sample.
-    public mutating func follow(_ wallpaper: URL?) throws {
+    /// It reads a picture only after a change, and an unreadable one once a minute, so it can be called
+    /// with every sample.
+    public mutating func follow(_ wallpaper: URL?, at now: Date = .now) throws {
         let source = wallpaper.flatMap { picture in
             (try? FileManager.default.attributesOfItem(atPath: picture.path)[.modificationDate] as? Date)
                 .map { Source(picture: picture, changed: $0) }
         }
-        if let source, source == last { return }
-        if let source, let small = Self.shrunk(source.picture) {
-            try small.write(to: copy, options: .atomic)
-            last = source
-            return
+        if let source, source == last {
+            // The absolute value covers a clock set back.
+            guard let failed, abs(now.timeIntervalSince(failed)) >= Self.retryInterval else { return }
         }
-        // Forgotten, so the next call tries again: a permission can come later.
-        last = nil
-        if FileManager.default.fileExists(atPath: copy.path) { try FileManager.default.removeItem(at: copy) }
+        let small = source.flatMap { Self.shrunk($0.picture) }
+        if let small {
+            try small.write(to: copy, options: .atomic)
+        } else if FileManager.default.fileExists(atPath: copy.path) {
+            try FileManager.default.removeItem(at: copy)
+        }
+        last = source
+        failed = small == nil ? now : nil
     }
 
     /// The picture as a small JPEG. Nil for anything that is not a picture.

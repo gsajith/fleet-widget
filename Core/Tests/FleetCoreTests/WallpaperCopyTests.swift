@@ -111,18 +111,30 @@ func aWallpaperThatCannotBeReadLeavesNoCopy(_ kind: String) throws {
     #expect(desk.copyIsNear(40))
 }
 
-/// Such as after a permission was granted.
-@Test func aWallpaperThatBecomesReadableIsCopied() throws {
+/// Such as after a permission was granted. Until then it costs one failed read a minute.
+@Test func anUnreadableWallpaperIsTriedAgainOnceAMinute() throws {
     let desk = try Desk()
     try desk.draw(40)
-    let readable = [FileAttributeKey.posixPermissions: 0o644], locked = [FileAttributeKey.posixPermissions: 0]
-    try FileManager.default.setAttributes(locked, ofItemAtPath: desk.picture.path)
+    func allowReading(_ allowed: Bool) throws {
+        try FileManager.default.setAttributes([.posixPermissions: allowed ? 0o644 : 0], ofItemAtPath: desk.picture.path)
+    }
     var copy = WallpaperCopy(at: desk.copy)
-    try copy.follow(desk.picture)
+    try allowReading(false)
+    try copy.follow(desk.picture, at: FakeClock.start)
+    try allowReading(true)
+    try copy.follow(desk.picture, at: FakeClock.start + 55)
     #expect(desk.copiedGrey == nil)
-    try FileManager.default.setAttributes(readable, ofItemAtPath: desk.picture.path)
-    try copy.follow(desk.picture)
+    try copy.follow(desk.picture, at: FakeClock.start + 60)
     #expect(desk.copyIsNear(40))
+
+    // A failed try starts the minute again.
+    var other = WallpaperCopy(at: desk.copy)
+    try allowReading(false)
+    try other.follow(desk.picture, at: FakeClock.start)
+    try other.follow(desk.picture, at: FakeClock.start + 60)
+    try allowReading(true)
+    try other.follow(desk.picture, at: FakeClock.start + 115)
+    #expect(desk.copiedGrey == nil)
 }
 
 /// Demo mode starts like this, after a run that saved the real wallpaper.
@@ -151,7 +163,7 @@ func aWallpaperThatCannotBeReadLeavesNoCopy(_ kind: String) throws {
     var pictures: [(second: TimeInterval, onCard: Data?)] = []
     await Collector(runner: ScriptedRunner(answers: [:]), clock: clock).run { _ in
         let second = clock.now.timeIntervalSince(FakeClock.start)
-        try? follower.follow(second < 20 ? desk.picture : second < 80 ? another : unreadable)
+        try? follower.follow(second < 20 ? desk.picture : second < 80 ? another : unreadable, at: clock.now)
         pictures.append((second, provider.entry(for: ChooseMachine()).wallpaper))
     }
 
