@@ -1,6 +1,7 @@
 #!/bin/bash
 # Lists what this worktree left on the Mac: apps and widget extensions registered from it, preview
-# copies installed from it, the data of its preview and live copies, and processes of its builds.
+# copies installed from it, the data of its preview and live copies, processes of its builds, and the
+# built apps in build/, which macOS registers again while they are on disk.
 # Usage: scripts/cleanup.sh [--remove]
 #        scripts/cleanup.sh --stale [--remove]
 # --stale is for worktrees that are gone: it lists registrations, from anywhere, whose build is no
@@ -118,6 +119,7 @@ scan() {
     groups+=("$(group_of "$app")")
     stamp=$(stamp_of "$app")
     [ -z "$stamp" ] || stamps+="$id:$stamp "
+    [[ $app == *[$'\n\t']* ]] || printf 'bundle\t%s\n' "$app"
   done < <([ ! -d "$root/build" ] || find "$root/build" -type d -name '*.app' -prune -print0)
   # preview.sh notes each stamp it builds, so a copy is still known after its build folder changed.
   for path in "$root/build/"*.stamps; do
@@ -195,7 +197,8 @@ found=$(sort -u <<< "$found")
 
 if [ "${1:-}" = --remove ]; then
   # Processes first, then registrations, then files.
-  for wanted in process registered stale installed data; do
+  # Built apps go last: the copies were known by them.
+  for wanted in process registered stale installed data bundle; do
     while IFS=$tab read -r kind value; do
       [ "$kind" = "$wanted" ] || continue
       case $kind in
@@ -211,13 +214,21 @@ if [ "${1:-}" = --remove ]; then
           rm -rf "$value"
           ;;
         data) real_path "$value" || rm -rf "$value" 2> /dev/null || true ;;
+        bundle)
+          "$lsregister" -u "$value" > /dev/null 2>&1 || true
+          rm -rf "$value"
+          ;;
       esac
     done <<< "$found"
     [ "$wanted" != process ] || sleep 1
   done
   before=$found
   found=$(scan) || { echo "Cannot read what is registered with macOS." >&2; exit 2; }
-  # What was refused may be gone from the second look, such as with its registration.
+  # What was refused may be gone from the second look, such as with its registration. So may data
+  # that would not go, with the built app that named it.
+  while IFS=$tab read -r kind value; do
+    [ "$kind" != data ] || ! holds_data "$value" || found+=$'\n'"data$tab$value"
+  done <<< "$before"
   found=$(sort -u <<< "$found"$'\n'"$(grep "^refused$tab" <<< "$before" || true)")
 fi
 

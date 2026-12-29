@@ -116,7 +116,8 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
 
     let removed = try mac.cleanUp("--remove")
     #expect(removed.status == 0, "\(removed.said)")
-    for gone in [installed, live, preview, widget] { #expect(!mac.has(gone)) }
+    // macOS would register a built app again while it is on disk.
+    for gone in [installed, live, preview, widget, built] { #expect(!mac.has(gone)) }
     running.waitUntilExit()
     #expect(running.terminationReason == .uncaughtSignal)
 
