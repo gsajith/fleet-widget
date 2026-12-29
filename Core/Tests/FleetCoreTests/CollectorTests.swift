@@ -40,7 +40,28 @@ private func firstSnapshot(_ answers: [String: String]) async throws -> Snapshot
     #expect(mac.name == "Studio Laptop")
     #expect(mac.kind == .laptop)
     #expect(mac.online)
-    #expect(try abs(#require(mac.ram) - 0.5995) < 0.0001)
+    #expect(mac.ram == Memory(used: 628_576 * 16384, installed: 17_179_869_184))
+    #expect(mac.vram == nil)
+}
+
+@Test(arguments: [
+    // Installed GB, pages of 16 KB that are not used, and the percentage worked out by hand.
+    (8, 32_768, 94), (16, 420_000, 60), (24, 524_288, 67), (64, 1_593_836, 62), (128, 0, 100),
+])
+func theCardShowsInstalledMemoryAndThePercentageOfItInUse(
+    installedGB: Int, unusedPages: Int, percent: Int
+) async throws {
+    var answers = healthy
+    answers["sysctl"] = "\(installedGB * 1_073_741_824)\n"
+    answers["vm_stat"] = """
+        Mach Virtual Memory Statistics: (page size of 16384 bytes)
+        Pages free:                              \(unusedPages).
+        Pages purgeable:                               0.
+        File-backed pages:                             0.
+        """
+    let ram = try #require(try await firstSnapshot(answers).machines[0].ram)
+    #expect(ram.installedGB == installedGB)
+    #expect(ram.percent == percent)
 }
 
 @Test func countsEachOpenSessionOnceAndLeavesOutAgentsStartedByAgents() async throws {

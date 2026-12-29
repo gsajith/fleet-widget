@@ -4,3 +4,8 @@
 
 // App and widget share files here. A group that starts with the team needs no registration.
 APP_GROUP = $(DEVELOPMENT_TEAM).dev.fleetwidget.shared
+
+// Glass declares the undocumented WidgetKit call for the glass background. The weak link lets the
+// widget load on a macOS without it.
+SWIFT_INCLUDE_PATHS = $(SRCROOT)/Glass
+OTHER_LDFLAGS = -weak_framework WidgetKit

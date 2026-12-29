@@ -3,6 +3,7 @@ import Foundation
 /// What the app saves for the widget: the latest sample of every machine.
 public struct Snapshot: Codable, Equatable, Sendable {
     public var takenAt: Date
+    /// This Mac comes first. A name is what a widget remembers its machine by.
     public var machines: [Machine]
 
     public init(takenAt: Date, machines: [Machine]) {
@@ -24,33 +25,75 @@ public struct Snapshot: Codable, Equatable, Sendable {
     }
 }
 
-/// One machine's latest sample. A figure that could not be read is nil, and its row is left out.
+/// One machine's latest sample. A figure that could not be read is nil, and the card leaves it out.
 public struct Machine: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable { case laptop, desktop }
 
     public var name: String
     public var kind: Kind
     public var online: Bool
-    /// Used memory over physical memory, from 0 to 1.
-    public var ram: Double?
+    public var ram: Memory?
+    /// The memory of a GPU that has its own. Nil on a machine whose GPU shares the RAM.
+    public var vram: Memory?
     /// Open agent sessions.
     public var agents: Int?
 }
 
-extension Machine {
-    /// RAM as whole percent.
-    public var ramPercent: Int? { ram.map { Int(($0 * 100).rounded()) } }
+/// Used and installed memory in bytes. The card's percentage and size are made from these two.
+public struct Memory: Codable, Equatable, Sendable {
+    public var used: Int
+    /// Never 0.
+    public var installed: Int
+    /// The part in use over the last hour, 0 to 1, oldest first. Nil while nothing records it.
+    public var history: [Double]?
 
+    /// Used over installed, as whole percent.
+    public var percent: Int { Int((Double(used) / Double(installed) * 100).rounded()) }
+
+    /// Installed memory in whole GB. Counted in 1024s, as About This Mac does.
+    public var installedGB: Int { Int((Double(installed) / 1_073_741_824).rounded()) }
+}
+
+extension Machine {
     /// The card as VoiceOver reads it. A figure that is not on the card is not spoken.
     public var sentence: String {
         [
             name,
             online ? "online" : "offline",
-            ramPercent.map { "RAM \($0) percent" },
+            ram.map { "RAM \($0.percent) percent of \($0.installedGB) gigabytes" },
+            vram.map { "VRAM \($0.percent) percent of \($0.installedGB) gigabytes" },
             agents.map { $0 == 1 ? "1 agent" : "\($0) agents" },
         ]
         .compactMap { $0 }
         .joined(separator: ", ")
+    }
+
+    /// The installed sizes, as the card's quiet line. Nil when no memory could be read.
+    public var sizes: String? {
+        let parts = [ram.map { "\($0.installedGB) GB" }, vram.map { "\($0.installedGB) GB VRAM" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// What one widget has to show.
+public enum Reading: Equatable, Sendable {
+    /// No snapshot was saved yet, or it cannot be read.
+    case none
+    case machine(Machine)
+    /// The chosen machine is no longer in the snapshot.
+    case removed(name: String)
+
+    /// Without a name, this Mac.
+    public init(of name: String?, in snapshot: Snapshot?) {
+        guard let machines = snapshot?.machines, let thisMac = machines.first else {
+            self = .none
+            return
+        }
+        guard let name else {
+            self = .machine(thisMac)
+            return
+        }
+        self = machines.first { $0.name == name }.map(Reading.machine) ?? .removed(name: name)
     }
 }
 
@@ -60,8 +103,24 @@ extension Snapshot {
         Snapshot(
             takenAt: date,
             machines: [
-                Machine(name: "Studio Laptop", kind: .laptop, online: true, ram: 0.62, agents: 4),
-                Machine(name: "Attic PC", kind: .desktop, online: true, ram: 0.38, agents: 1),
+                Machine(
+                    name: "Studio Laptop", kind: .laptop, online: true,
+                    ram: Memory(used: 42_600_000_000, installed: 64 * 1_073_741_824, history: demoHour(endsAt: 0.62)),
+                    agents: 4),
+                Machine(
+                    name: "Attic PC", kind: .desktop, online: true,
+                    ram: Memory(used: 13_100_000_000, installed: 32 * 1_073_741_824, history: demoHour(endsAt: 0.38)),
+                    vram: Memory(used: 12_200_000_000, installed: 16 * 1_073_741_824, history: demoHour(endsAt: 0.71)),
+                    agents: 1),
             ])
+    }
+
+    /// A wavy line that rises to its last value.
+    private static func demoHour(endsAt end: Double) -> [Double] {
+        (0..<60).map { minute in
+            let t = Double(minute) / 59
+            let wave = sin(t * 9 + end * 30) * 0.5 + sin(t * 23) * 0.3 + sin(t * 51 + 1) * 0.16
+            return end + 0.05 * ((t - 1) * 1.2 + wave * (1 - pow(t, 8)))
+        }
     }
 }

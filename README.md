@@ -1,11 +1,15 @@
 # Fleet Widget
 
-A medium macOS widget that shows how your machines are doing. For now it shows the Mac it runs on:
-its name, whether it is online, RAM in use and the number of open Claude Code and Codex sessions.
+A small macOS widget that shows how one of your machines is doing: its name, whether it is online, the
+number of open Claude Code and Codex sessions, its installed RAM and the share in use. Add it once for
+each machine. For now the only machine it can read is the Mac it runs on.
+
+The line under each figure is for the last hour. Nothing records that hour yet, so the line is flat
+outside demo mode.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/widget-dark.png">
-  <img src="docs/screenshots/widget-light.png" width="344" alt="The widget in demo mode, with two made-up machines side by side">
+  <img src="docs/screenshots/widget-light.png" width="344" alt="Two widgets in demo mode, each showing a made-up machine">
 </picture>
 
 A background app with no Dock icon and no menu bar item reads the Mac every 5 seconds and saves the
@@ -19,15 +23,16 @@ under Settings, Accounts.
 
 1. `cp Local.example.xcconfig Local.xcconfig`, then put your team identifier in it. Git ignores it.
 2. `./run.sh` builds the app, installs it in `~/Applications` and starts it.
-3. Right-click the desktop, choose Edit Widgets, and add Fleet Widget.
+3. Right-click the desktop, choose Edit Widgets, and add Fleet Widget. It shows this Mac.
+4. For another machine, add it again, right-click it, choose Edit "Fleet Widget" and pick the machine.
 
 `./run.sh demo` shows made-up machines instead. `pkill -x FleetWidget` stops the app.
 
 ## Work on it
 
 - `swift test --package-path Core` runs the tests.
-- `~/Applications/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots <folder>` draws the demo
-  widget to PNG files, in light and dark.
+- `~/Applications/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots <folder>` draws demo
+  widgets to PNG files, in light and dark.
 - `swift scripts/placed.swift desktop notification-center` checks that the widget is placed there.
 - `scripts/check-ram.py` checks the app's RAM figure against Activity Monitor, open on its Memory tab.
 
@@ -35,5 +40,9 @@ under Settings, Accounts.
 |---|---|
 | `Core` | A Swift package with no UI: reads the machine and sets the pace |
 | `App` | The background app: runs the core and saves the snapshot |
-| `Widget` | The widget extension: reads the snapshot |
+| `Widget` | The widget extension: picks one machine from the snapshot |
 | `Shared` | The view and the snapshot's location, used by both |
+| `Glass` | A hand-written declaration of the WidgetKit call for the glass background |
+
+The glass background uses a WidgetKit call that Apple does not document, so a macOS update can remove
+it. The widget checks for the call when it starts, and falls back to the plain opaque background.
