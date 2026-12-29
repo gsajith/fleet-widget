@@ -94,7 +94,7 @@ func aRightClickOnEveryCardOffersOpenAtLoginAndQuit(card: String) async throws {
     // Sends the action of a chosen entry.
     _ = NSApplication.shared
     let item = FakeLoginItem()
-    let menu = PanelMenu(openAtLogin: OpenAtLogin(item: item, defaults: UserDefaults(suiteName: "OffScreenPanel")!))
+    let menu = PanelMenu(openAtLogin: OpenAtLogin(item: item, defaults: MemoryDefaults()))
     #expect(menu.actions == ["Open at login", "Quit Fleet Widget"])
     #expect(menu.menu.items[0].state == .off)
     menu.perform(action: "Open at login")

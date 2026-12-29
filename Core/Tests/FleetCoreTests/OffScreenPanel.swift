@@ -17,7 +17,7 @@ let log = Logger(subsystem: "dev.fleetwidget.tests", category: "panel")
         // SwiftUI builds what VoiceOver reads only after a screen reader set this.
         NSApp.perform(
             NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: true as NSNumber, with: "AXEnhancedUserInterface")
-        let login = OpenAtLogin(item: FakeLoginItem(), defaults: UserDefaults(suiteName: "OffScreenPanel")!)
+        let login = OpenAtLogin(item: FakeLoginItem(), defaults: MemoryDefaults())
         panel = Panel(menu: PanelMenu(openAtLogin: login), window: window)
     }
 
