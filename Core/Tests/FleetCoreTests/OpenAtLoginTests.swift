@@ -4,7 +4,7 @@ import Testing
 @testable import FleetCore
 
 /// Stands in for macOS.
-private final class FakeLoginItem: LoginItem {
+final class FakeLoginItem: LoginItem {
     var status = LoginItemStatus.off
     /// What macOS answers to a registration. Nil makes it fail.
     var answer: LoginItemStatus? = .on
@@ -38,7 +38,7 @@ struct OpenAtLoginTests {
         #expect(openAtLogin.status == .on)
     }
 
-    /// Turned off in the gear or in System Settings, it stays off after a restart of the app.
+    /// Turned off in the menu or in System Settings, it stays off after a restart of the app.
     @Test func onlyTheFirstRunTurnsItOn() throws {
         try openAtLogin.turnOnAtFirstRun()
         try openAtLogin.toggle()
@@ -55,7 +55,7 @@ struct OpenAtLoginTests {
         #expect(openAtLogin.status == .on)
     }
 
-    @Test func theGearDecidesAfterAFirstRunThatFailed() throws {
+    @Test func theMenuDecidesAfterAFirstRunThatFailed() throws {
         item.answer = nil
         #expect(throws: (any Error).self) { try openAtLogin.turnOnAtFirstRun() }
         item.answer = .on
