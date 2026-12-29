@@ -57,7 +57,7 @@ asking for a password.
 | Field | What it holds |
 |---|---|
 | `thisMac.name` | Shown in place of the computer name. Optional |
-| `thisMac.hermes`, `machines[].hermes` | Text in the name or command line of that machine's Hermes process, in upper or lower case. Any process that holds it counts, so pick a text that no other one has. Optional, no wing without it |
+| `thisMac.hermes`, `machines[].hermes` | Text in the name or command line of that machine's Hermes process, in upper or lower case. Any process that holds it counts as Hermes and leaves the count of sessions, with whatever it started, so pick a text that no other one has. Optional, no wing without it |
 | `machines[].ssh` | A host alias from your `~/.ssh/config`, which keeps the address and user name |
 | `machines[].name` | Shown on the card. Optional, the alias without it |
 
