@@ -26,13 +26,15 @@ func saveScreenshots(to folder: URL) throws {
     let laptop = machines[0], pc = machines[1]
     var offline = pc
     offline.online = false
-    offline.lastSeen = .now - 3 * 60 * 60
+    // Fixed times, so that the same build draws the same pictures. The future one always counts as this week.
+    offline.lastSeen = Date(timeIntervalSince1970: 4_000_000_000)
     // What a remote PC shows so far: no agents and no VRAM.
-    let remoteOffline = machines[2]
+    var remoteOffline = machines[2]
+    remoteOffline.lastSeen = offline.lastSeen
     var remote = remoteOffline
     remote.online = true
     var longAgo = remoteOffline
-    longAgo.lastSeen = .now - 20 * 24 * 60 * 60
+    longAgo.lastSeen = Date(timeIntervalSince1970: 1_780_000_000)
     var neverReached = remoteOffline
     neverReached.ram = nil
     neverReached.lastSeen = nil
