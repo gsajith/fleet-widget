@@ -9,8 +9,8 @@ its name, whether it is online, RAM in use and the number of open Claude Code an
 </picture>
 
 A background app with no Dock icon and no menu bar item reads the Mac every 5 seconds and saves the
-result for the widget. macOS limits how often a widget redraws, so the app asks for a reload every
-30 minutes and the numbers on the widget can be that old.
+result for the widget, then asks the widget to reload, so its numbers are about 5 seconds old. That
+pace was measured on one Mac in [issue #13](https://github.com/gsajith/fleet-widget/issues/13).
 
 ## Build and run
 
