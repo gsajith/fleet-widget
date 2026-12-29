@@ -89,7 +89,7 @@ private final class Desk {
 }
 
 /// Without a copy the card draws its gradient.
-@Test(arguments: ["no wallpaper", "a missing file", "a video", "a folder"])
+@Test(arguments: ["no wallpaper", "a missing file", "a file that is no picture", "a folder"])
 func aWallpaperThatCannotBeReadLeavesNoCopy(_ kind: String) throws {
     let desk = try Desk()
     try desk.draw(40)
@@ -97,16 +97,30 @@ func aWallpaperThatCannotBeReadLeavesNoCopy(_ kind: String) throws {
     try copy.follow(desk.picture)
     #expect(desk.copiedGrey != nil)
 
-    var unreadable: URL? = desk.folder.appending(path: "wallpaper.mov")
+    var unreadable: URL? = desk.folder.appending(path: "wallpaper.bin")
     switch kind {
     case "no wallpaper": unreadable = nil
-    case "a video": try Data("not a picture".utf8).write(to: unreadable!)
+    case "a file that is no picture": try Data("not a picture".utf8).write(to: unreadable!)
     case "a folder": try FileManager.default.createDirectory(at: unreadable!, withIntermediateDirectories: true)
     default: break
     }
     try copy.follow(unreadable)
     #expect(!FileManager.default.fileExists(atPath: desk.copy.path))
 
+    try copy.follow(desk.picture)
+    #expect(desk.copyIsNear(40))
+}
+
+/// Such as after a permission was granted.
+@Test func aWallpaperThatBecomesReadableIsCopied() throws {
+    let desk = try Desk()
+    try desk.draw(40)
+    let readable = [FileAttributeKey.posixPermissions: 0o644], locked = [FileAttributeKey.posixPermissions: 0]
+    try FileManager.default.setAttributes(locked, ofItemAtPath: desk.picture.path)
+    var copy = WallpaperCopy(at: desk.copy)
+    try copy.follow(desk.picture)
+    #expect(desk.copiedGrey == nil)
+    try FileManager.default.setAttributes(readable, ofItemAtPath: desk.picture.path)
     try copy.follow(desk.picture)
     #expect(desk.copyIsNear(40))
 }
@@ -118,4 +132,34 @@ func aWallpaperThatCannotBeReadLeavesNoCopy(_ kind: String) throws {
     var copy = WallpaperCopy(at: desk.copy)
     try copy.follow(nil)
     #expect(desk.copiedGrey == nil)
+}
+
+/// The way of a wallpaper to the card: a sample, the copy, then the widget's own provider. The
+/// stand-in Mac changes its wallpaper after 20 seconds, and to one that cannot be read after 80.
+@Test func aNewWallpaperReachesTheCardWithinAMinute() async throws {
+    let desk = try Desk()
+    let another = desk.folder.appending(path: "another.png")
+    let unreadable = desk.folder.appending(path: "wallpaper.bin")
+    try desk.draw(40)
+    try desk.draw(200, at: another)
+    try Data("not a picture".utf8).write(to: unreadable)
+
+    let clock = FakeClock(until: 140)
+    let copy = desk.copy
+    let provider = Provider(load: { .demo() }, loadWallpaper: { try? Data(contentsOf: copy) })
+    var follower = WallpaperCopy(at: copy)
+    var pictures: [(second: TimeInterval, onCard: Data?)] = []
+    await Collector(runner: ScriptedRunner(answers: [:]), clock: clock).run { _ in
+        let second = clock.now.timeIntervalSince(FakeClock.start)
+        try? follower.follow(second < 20 ? desk.picture : second < 80 ? another : unreadable)
+        pictures.append((second, provider.entry(for: ChooseMachine()).wallpaper))
+    }
+
+    let first = try #require(pictures.first?.onCard)
+    let changed = try #require(pictures.first { $0.second >= 20 && $0.onCard != first })
+    #expect(changed.onCard != nil)
+    #expect(changed.second - 20 <= 60)
+    // Nothing on the card's screen means it draws the gradient.
+    let gone = try #require(pictures.first { $0.second >= 80 && $0.onCard == nil })
+    #expect(gone.second - 80 <= 60)
 }
