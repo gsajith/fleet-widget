@@ -123,7 +123,7 @@ private let powerShell: String? =
 /// and what `wsl.exe` was asked. With a `hermes` text there are two processes of Hermes, one named like an agent
 /// that started another agent through a shell, and the probe itself holds the text too.
 private func probe(
-    loops: Int = 1, agents: Set<String> = ["claude", "codex"], records: [Int: String] = [:], keepDetails: Bool = false, virtualMachine: Bool = true, list: String = "echo Attic", processes: String = "echo '1 (init) S 0 0'; echo '7 (claude) S 1 0'; echo end", hermes: String? = nil
+    loops: Int = 1, agents: Set<String> = ["claude", "codex"], records: [Int: String] = [:], keepDetails: Bool = false, daysUp: Int = 2, virtualMachine: Bool = true, list: String = "echo Attic", processes: String = "echo '1 (init) S 0 0'; echo '7 (claude) S 1 0'; echo end", hermes: String? = nil
 ) throws -> (lines: [(at: TimeInterval, text: String)], asked: [String]) {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -142,7 +142,7 @@ private func probe(
         $script:left = \(loops); $day = Get-Date '2026-01-01'; \
         function Row($id, $parent, $name, $path, $age, $line) { [pscustomobject]@{ ProcessId = [uint32]$id; ParentProcessId = [uint32]$parent; Name = $name; ExecutablePath = $path; CreationDate = $day.AddMinutes($age); CommandLine = $line } }; \
         function Get-CimInstance($class, $Filter) { \
-        if ($class -eq 'Win32_OperatingSystem') { [pscustomobject]@{ FreePhysicalMemory = 4194304; TotalVisibleMemorySize = 33000000; SystemDrive = 'D:'; LastBootUpTime = $day; LocalDateTime = $day.AddDays(2).AddSeconds(5.7) } } \
+        if ($class -eq 'Win32_OperatingSystem') { [pscustomobject]@{ FreePhysicalMemory = 4194304; TotalVisibleMemorySize = 33000000; SystemDrive = 'D:'; LastBootUpTime = $day; LocalDateTime = $day.AddDays(\(daysUp)).AddSeconds(5.7) } } \
         elseif ($class -eq 'Win32_LogicalDisk') { if ($Filter -eq "DeviceID='D:'") { [pscustomobject]@{ FreeSpace = [uint64]784000000000 } } } \
         elseif ($class -eq 'Win32_PhysicalMemory') { [pscustomobject]@{ Capacity = 34359738368 } } \
         elseif ($Filter) { Row 9 4 'sshd.exe' '' 0 } \
@@ -160,7 +160,7 @@ private func probe(
     let process = Process(), input = Pipe(), output = Pipe()
     process.executableURL = URL(filePath: try #require(powerShell))
     process.arguments = ["-NoProfile", "-NonInteractive", "-Command", "-"]
-    process.environment = ["PATH": "/usr/bin:/bin", "HOME": folder.path, "TERM": "dumb"]
+    process.environment = ["PATH": "/usr/bin:/bin", "HOME": folder.path, "TERM": "dumb", "TZ": "America/New_York"]
     (process.standardInput, process.standardOutput) = (input, output)
     try process.run()
     input.fileHandleForWriting.write(Data((windows + "\n" + script + "\n").utf8))
@@ -230,6 +230,11 @@ struct ProbeTests {
         #expect(try await listed(result) == ["claude", "codex", "claude"])
     }
 
+    @Test func aFolderAtTheTopHasItsNameToo() async throws {
+        let inWSL = #"echo '7 (codex) S 1 0'; printf '\0/proc/7/cwd /workspace\0end'"#
+        #expect(try await listed(try probe(records: [20: #"{"cwd":"D:"}"#], processes: inWSL)) == ["D:", "codex", "workspace"])
+    }
+
     /// A line break in a folder's name starts no record or folder of another process.
     @Test func aFolderNameCannotNameAnotherAgent() async throws {
         let inWSL = #"""
@@ -252,6 +257,8 @@ struct ProbeTests {
         let machine = try await machines([result.lines.map(\.text)]).last
         #expect(machine?.diskText == "730 GB")
         #expect(machine?.uptimeText == "2d")
+        // From January to July. The clock was set forward, and an hour of the 200 days never was.
+        #expect(try probe(keepDetails: true, daysUp: 200).lines.contains { $0.text == "up \(200 * 86400 - 3600 + 6)" })
     }
 
     @Test func findsHermesOnThePCAndNeverItself() async throws {

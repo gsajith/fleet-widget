@@ -44,10 +44,11 @@ struct RemotePC {
         "[Console]::Out.WriteLine(\"vram $vram\")",
     ].joined(separator: "; ")
 
-    /// Prints the free bytes of the disk Windows is on, and the seconds since Windows started.
+    /// Prints the free bytes of the disk Windows is on, and the seconds since Windows started. Both times are local,
+    /// and daylight saving can begin or end between them.
     private static let detailsProbe = [
         "[Console]::Out.WriteLine(\"disk $((Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='$($os.SystemDrive)'\" -ErrorAction SilentlyContinue).FreeSpace)\")",
-        "[Console]::Out.WriteLine(\"up $([long]($os.LocalDateTime - $os.LastBootUpTime).TotalSeconds)\")",
+        "[Console]::Out.WriteLine(\"up $([long]($os.LocalDateTime.ToUniversalTime() - $os.LastBootUpTime.ToUniversalTime()).TotalSeconds)\")",
     ].joined(separator: "; ")
 
     // The functions of the probe that list processes. The PC sends every process and the counting is done
@@ -85,7 +86,7 @@ struct RemotePC {
         function Add-Name($names, $list, $id, $record, $folder) { try { \#
         $session = if ($record) { try { $record | ConvertFrom-Json } catch { } }; \#
         if (-not $folder) { $folder = $session.cwd }; \#
-        $name = if ([string]$session.name -match '\S') { [string]$session.name } else { ([string]$folder -split '[\\/]' | Where-Object { $_ })[-1] }; \#
+        $name = if ([string]$session.name -match '\S') { [string]$session.name } else { @([string]$folder -split '[\\/]' | Where-Object { $_ })[-1] }; \#
         if ($name) { $names.Add("$list $id $([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($name.Substring(0, [Math]::Min(200, $name.Length)))))") } } catch { } }
         """#
 
