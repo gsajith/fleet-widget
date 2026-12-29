@@ -41,7 +41,7 @@ struct RemotePC {
     ].joined(separator: "; ")
 
     // The functions of the probe that list processes. The PC sends every process and the counting is done
-    // here, so the names to match never leave this Mac.
+    // here, so the names of the agents never leave this Mac. Only the text of `hermes` does.
 
     /// Starts `wsl.exe` with nothing on its input. The one in System32 only starts this one, and a stop
     /// would miss it. Windows names the folders, because a user can change the variables that hold them.
