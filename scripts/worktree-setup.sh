@@ -8,7 +8,11 @@ set -euo pipefail
 root="${ORCA_ROOT_PATH:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")}"
 
 if [ -f "$root/.env.local" ]; then ln -sfn "$root/.env.local" .env.local; fi
-if [ -f "$root/Local.xcconfig" ]; then ln -sfn "$root/Local.xcconfig" Local.xcconfig; fi
+if [ -f "$root/Local.xcconfig" ]; then
+  ln -sfn "$root/Local.xcconfig" Local.xcconfig
+else
+  echo "The main checkout has no Local.xcconfig, so this worktree cannot build the app yet. Make it there from Local.example.xcconfig, then run this again."
+fi
 if [ -d "$root/.vercel" ]; then ln -sfn "$root/.vercel" .vercel; fi
 
 npm ci
