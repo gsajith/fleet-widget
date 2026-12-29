@@ -81,6 +81,13 @@ struct MachineCard: View {
         .lineLimit(1)
         .padding(size.margin)
         .overlay(alignment: .topLeading) { status.padding(size.margin) }
+        .overlay(alignment: .topTrailing) {
+            if let running = machine.hermes {
+                // Level with the dot in the other corner.
+                HermesIcon(running: running).scaleEffect(size.icon).frame(width: 15 * size.icon, height: size.dot)
+                    .foregroundStyle(strong).grey(away).padding(size.margin)
+            }
+        }
         .background { if lit { CardGlass() } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(stamped(machine.sentence(age), previewStamp))

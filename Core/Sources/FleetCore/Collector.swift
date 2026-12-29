@@ -68,7 +68,7 @@ public struct Collector: Sendable {
         var last = earlier
         repeat {
             let started = clock.now
-            var mac = await ThisMac(runner: runner).sample()
+            var mac = await ThisMac(runner: runner, hermes: config.hermes).sample()
             if let name = config.thisMac { mac.name = name }
             let takenAt = clock.now
             if let problem = problem?.text ?? sharedName(mac.name) {

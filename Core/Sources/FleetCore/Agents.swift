@@ -1,30 +1,35 @@
 import Foundation
 
-/// Counts open agent sessions in the output of `ps -axo pid=,ppid=,comm=`. A session is a live
-/// process with an agent's executable name, idle or not. One started by another agent process,
-/// directly or through a shell, belongs to that session and is not counted.
-/// Returns nil when the text holds no process at all.
-func openAgents(inProcessList text: String, names: Set<String>) -> Int? {
-    var parents: [Int: Int] = [:]
-    var agents: Set<Int> = []
-    for line in text.split(separator: "\n") {
+/// The lines of `ps -axo pid=,ppid=,comm=`, or of the same with `command=`.
+func processList(_ text: String) -> [(pid: Int, parent: Int, command: String)] {
+    text.split(separator: "\n").compactMap { line in
         // The command comes last and may hold spaces.
         let fields = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
-        guard fields.count == 3, let pid = Int(fields[0]), let parent = Int(fields[1]) else { continue }
-        parents[pid] = parent
-        let command = fields[2].trimmingCharacters(in: .whitespaces)
-        if names.contains(String(command.split(separator: "/").last ?? "")) { agents.insert(pid) }
+        guard fields.count == 3, let pid = Int(fields[0]), let parent = Int(fields[1]) else { return nil }
+        return (pid, parent, fields[2].trimmingCharacters(in: .whitespaces))
     }
-    guard !parents.isEmpty else { return nil }
+}
 
-    func isInsideAnotherAgent(_ pid: Int) -> Bool {
-        var seen: Set<Int> = [pid]
-        var next = parents[pid]
-        while let ancestor = next, seen.insert(ancestor).inserted {
-            if agents.contains(ancestor) { return true }
-            next = parents[ancestor]
-        }
-        return false
+/// Whether one of `ancestors` started this process, directly or through others.
+func hasAncestor(_ pid: Int, in ancestors: Set<Int>, parents: [Int: Int]) -> Bool {
+    var seen: Set<Int> = [pid]
+    var next = parents[pid]
+    while let ancestor = next, seen.insert(ancestor).inserted {
+        if ancestors.contains(ancestor) { return true }
+        next = parents[ancestor]
     }
-    return agents.count { !isInsideAnotherAgent($0) }
+    return false
+}
+
+/// Counts open agent sessions in the output of `ps -axo pid=,ppid=,comm=`. A session is a live
+/// process with an agent's executable name, idle or not. One started by another agent process,
+/// directly or through a shell, belongs to that session and is not counted. Neither is a `hermes`
+/// process or one that it started.
+/// Returns nil when the text holds no process at all.
+func openAgents(inProcessList text: String, names: Set<String>, hermes: Set<Int> = []) -> Int? {
+    let processes = processList(text)
+    guard !processes.isEmpty else { return nil }
+    let parents = Dictionary(processes.map { ($0.pid, $0.parent) }) { _, last in last }
+    let agents = Set(processes.filter { names.contains(String($0.command.split(separator: "/").last ?? "")) }.map(\.pid))
+    return agents.subtracting(hermes).count { !hasAncestor($0, in: agents.union(hermes), parents: parents) }
 }

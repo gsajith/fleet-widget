@@ -8,6 +8,8 @@ public struct Config: Equatable, Sendable {
         var name: String
         /// A host alias from the user's SSH config, which holds the address and the user name.
         var ssh: String
+        /// Text in the name or command line of its Hermes process. Nil when it runs no Hermes.
+        var hermes: String?
     }
 
     /// What is wrong with the file, in words for the widget.
@@ -15,6 +17,8 @@ public struct Config: Equatable, Sendable {
 
     /// Shown in place of the computer name.
     var thisMac: String?
+    /// As in `Remote`, for this Mac.
+    var hermes: String?
     var remotes: [Remote] = []
 
     public init() {}
@@ -44,6 +48,7 @@ public struct Config: Equatable, Sendable {
             throw Problem(text: "The file cannot be read.")
         }
         if let mac = file.thisMac?.name { thisMac = try Self.name(mac, in: "thisMac") }
+        hermes = try Self.hermes(file.thisMac?.hermes, in: "thisMac")
         for (index, entry) in (file.machines ?? []).enumerated() {
             let place = "machine \(index + 1)"
             // `ssh` would take a leading dash as an option.
@@ -55,7 +60,7 @@ public struct Config: Equatable, Sendable {
             guard name != thisMac, !remotes.contains(where: { $0.name == name }) else {
                 throw Problem(text: "\"name\" in \(place) is used twice.")
             }
-            remotes.append(Remote(name: name, ssh: entry.ssh))
+            remotes.append(Remote(name: name, ssh: entry.ssh, hermes: try Self.hermes(entry.hermes, in: place)))
         }
     }
 
@@ -66,25 +71,35 @@ public struct Config: Equatable, Sendable {
             (object as? [String: Any])?.keys.filter { !known.contains($0) }.min().map { "\"\($0)\"\(place)" }
         }
         if let field = unknown(file, ["thisMac", "machines"], "") { return field }
-        if let field = unknown(file["thisMac"], ["name"], " in thisMac") { return field }
+        if let field = unknown(file["thisMac"], ["name", "hermes"], " in thisMac") { return field }
         for (index, machine) in (file["machines"] as? [Any] ?? []).enumerated() {
-            if let field = unknown(machine, ["name", "ssh"], " in machine \(index + 1)") { return field }
+            if let field = unknown(machine, ["name", "ssh", "hermes"], " in machine \(index + 1)") { return field }
         }
         return nil
     }
 
-    private static func name(_ text: String, in place: String) throws(Problem) -> String {
+    private static func name(_ text: String, in place: String, field: String = "name") throws(Problem) -> String {
         let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { throw Problem(text: "\"name\" in \(place) is empty.") }
+        guard !name.isEmpty else { throw Problem(text: "\"\(field)\" in \(place) is empty.") }
         return name
+    }
+
+    /// An empty text would match every process.
+    private static func hermes(_ text: String?, in place: String) throws(Problem) -> String? {
+        guard let text else { return nil }
+        return try name(text, in: place, field: "hermes")
     }
 
     /// The file as it is written.
     private struct File: Decodable {
-        struct Mac: Decodable { var name: String? }
+        struct Mac: Decodable {
+            var name: String?
+            var hermes: String?
+        }
         struct Entry: Decodable {
             var name: String?
             var ssh: String
+            var hermes: String?
         }
         var thisMac: Mac?
         var machines: [Entry]?

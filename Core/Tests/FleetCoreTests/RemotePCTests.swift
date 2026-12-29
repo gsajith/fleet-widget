@@ -159,7 +159,7 @@ func aGarbledLineIsNoSample(line: String) async {
     #expect(start.arguments.contains("StrictHostKeyChecking=yes"))
     // The alias comes after the options have ended.
     #expect(start.arguments.suffix(3) == ["--", "secret-alias", "powershell -NoProfile -NonInteractive -Command -"])
-    #expect(start.input == RemotePC.probe)
+    #expect(start.input == RemotePC.probe())
     #expect(!start.input.contains("\n"))
 }
 
@@ -217,5 +217,5 @@ func aGarbledLineIsNoSample(line: String) async {
 }
 
 @Test func theProbeKnowsBothNamesOfTheProcessThatServesAConnection() {
-    #expect(RemotePC.probe.contains("'sshd.exe', 'sshd-session.exe'"))
+    #expect(RemotePC.probe().contains("'sshd.exe', 'sshd-session.exe'"))
 }

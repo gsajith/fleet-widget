@@ -6,18 +6,35 @@ struct ThisMac {
     static let agentNames: Set = ["claude", "codex"]
 
     let runner: any CommandRunner
+    /// Text in the name or command line of the Hermes process. Nil when this Mac runs none.
+    var hermes: String?
 
     func sample() async -> Machine {
         async let name = output("/usr/sbin/scutil", "--get", "ComputerName")
         async let physicalMemory = output("/usr/sbin/sysctl", "-n", "hw.memsize")
         async let memory = output("/usr/bin/vm_stat")
         async let processes = output("/bin/ps", "-axo", "pid=,ppid=,comm=")
+        async let commandLines = hermes == nil ? nil : output("/bin/ps", "-axww", "-o", "pid=,ppid=,command=")
+        let hermes = await hermesProcesses(names: processes, commandLines: commandLines)
         return await Machine(
             name: trimmed(name) ?? "This Mac",
             kind: .laptop,
             online: true,
             ram: usedMemory(vmStat: memory, physicalMemory: physicalMemory),
-            agents: processes.flatMap { openAgents(inProcessList: $0, names: Self.agentNames) })
+            agents: processes.flatMap { openAgents(inProcessList: $0, names: Self.agentNames, hermes: hermes ?? []) },
+            hermes: hermes.map { !$0.isEmpty })
+    }
+
+    /// The processes that match the setting. Nil without the setting, and when nothing could be read.
+    /// This app and what it started are left out: the probe of a PC may carry the same name.
+    private func hermesProcesses(names: String?, commandLines: String?) -> Set<Int>? {
+        guard let hermes, let names, let commandLines else { return nil }
+        let processes = processList(names) + processList(commandLines)
+        let parents = Dictionary(processes.map { ($0.pid, $0.parent) }) { first, _ in first }
+        let own: Set = [Int(ProcessInfo.processInfo.processIdentifier)]
+        return Set(
+            processes.filter { $0.command.range(of: hermes, options: .caseInsensitive) != nil }.map(\.pid)
+        ).filter { !own.contains($0) && !hasAncestor($0, in: own, parents: parents) }
     }
 
     /// A failed command gives nil, so one broken read costs one figure and not the sample.

@@ -33,6 +33,9 @@ func saveScreenshots(to folder: URL) throws {
     remoteOffline.lastSeen = offline.lastSeen
     var remote = remoteOffline
     remote.online = true
+    var hermesStopped = pc
+    hermesStopped.name = "Shed PC"
+    hermesStopped.hermes = false
     var longAgo = remoteOffline
     longAgo.lastSeen = Date(timeIntervalSince1970: 1_780_000_000)
     var neverReached = remoteOffline
@@ -48,12 +51,13 @@ func saveScreenshots(to folder: URL) throws {
     let old = Age.old(since: .now - 75), lost = Age.lost(since: Date(timeIntervalSince1970: 1_800_000_000))
     let states: [(name: String, readings: [Reading], age: Age)] = [
         ("two-machines", [.machine(laptop), .machine(pc)], .fresh),
+        ("hermes", [.machine(pc), .machine(hermesStopped)], .fresh),
         ("short-and-broken-line", [.machine(started), .machine(restarted)], .fresh),
         ("old", [.machine(laptop), .machine(pc)], old),
         ("lost", [.machine(laptop), .machine(pc)], lost),
         ("one-offline", [.machine(laptop), .machine(offline)], .fresh),
         // The clear and tinted appearances of macOS.
-        ("one-color", [.machine(laptop), .machine(offline)], .fresh),
+        ("one-color", [.machine(laptop), .machine(offline), .machine(pc), .machine(hermesStopped)], .fresh),
         ("remote-pc", [.machine(remote), .machine(remoteOffline), .machine(longAgo), .machine(neverReached)], .fresh),
         ("long-name", [.machine(longName)], .fresh),
         ("config-problem", [.problem("\"ssh\" in machine 2 is missing.")], .fresh),
@@ -75,7 +79,7 @@ func saveScreenshots(to folder: URL) throws {
     }
     for scheme in [ColorScheme.light, .dark] {
         for (name, machines) in [
-            ("panel", [laptop, pc]), ("panel-pc", [remote, laptop]), ("panel-pc-offline", [remoteOffline, laptop, offline]),
+            ("panel", [laptop, pc]), ("panel-hermes", [pc, hermesStopped]), ("panel-pc", [remote, laptop]), ("panel-pc-offline", [remoteOffline, laptop, offline]),
         ] {
             try save(PanelCards(machines: machines, layout: PanelLayout(machines: machines.count)) { StandInGlass() }, as: name, scheme, to: folder)
         }

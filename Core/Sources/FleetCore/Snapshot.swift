@@ -40,6 +40,8 @@ public struct Machine: Codable, Equatable, Sendable {
     public var vram: Memory?
     /// Open agent sessions.
     public var agents: Int?
+    /// Whether its Hermes process is up. Nil on a machine whose config names none, and until its first answer.
+    public var hermes: Bool?
     /// When a remote machine last answered. Nil on this Mac, and on a machine that never did.
     public var lastSeen: Date?
 }
@@ -103,6 +105,7 @@ extension Machine {
             ram.map { "RAM \($0.percent) percent of \($0.installedGB) gigabytes" },
             vram.map { "VRAM \($0.percent) percent of \($0.installedGB) gigabytes" },
             agents.map { $0 == 1 ? "1 agent" : "\($0) agents" },
+            hermes.map { $0 ? "Hermes running" : "Hermes not running" },
         ]
         .compactMap { $0 }
         .joined(separator: ", ")
@@ -187,7 +190,7 @@ extension Snapshot {
                     name: "Attic PC", kind: .desktop, online: true,
                     ram: Memory(used: 13_100_000_000, installed: 32 * 1_073_741_824, history: demoHour(endsAt: 0.38)),
                     vram: Memory(used: 12_200_000_000, installed: 16 * 1_073_741_824, history: demoHour(endsAt: 0.71)),
-                    agents: 1),
+                    agents: 1, hermes: true),
                 Machine(
                     name: "Garage PC", kind: .desktop, online: false,
                     ram: Memory(used: 29_400_000_000, installed: 32 * 1_073_741_824, history: demoHour(endsAt: 0.86)),

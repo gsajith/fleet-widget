@@ -36,6 +36,11 @@ import Testing
     machine.ram = nil
     machine.vram = nil
     #expect(machine.sentence() == "Studio Laptop, online, 1 agent")
+    machine.hermes = true
+    #expect(machine.sentence() == "Studio Laptop, online, 1 agent, Hermes running")
+    machine.hermes = false
+    #expect(machine.sentence() == "Studio Laptop, online, 1 agent, Hermes not running")
+    machine.hermes = nil
     machine.agents = nil
     machine.online = false
     #expect(machine.sentence() == "Studio Laptop, offline, Not reached yet")

@@ -1,6 +1,6 @@
 {
   "thisMac": { "name": "Studio Laptop" },
   "machines": [
-    { "name": "Attic PC", "ssh": "attic-pc" }
+    { "name": "Attic PC", "ssh": "attic-pc", "hermes": "hermes-courier" }
   ]
 }
