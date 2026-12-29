@@ -14,6 +14,18 @@ private struct StandInGlass: View {
     }
 }
 
+/// A made-up machine: a round body on a foot, with clear space around it.
+private struct PlaceholderShape: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            Circle().fill(.linearGradient(colors: [.teal, .indigo], startPoint: .top, endPoint: .bottom))
+                .overlay { Circle().strokeBorder(.white.opacity(0.7), lineWidth: 8).padding(60) }
+                .frame(width: 280, height: 280)
+            UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30).fill(.indigo).frame(width: 180, height: 40)
+        }
+    }
+}
+
 /// Draws widgets side by side and the panel, all at their real size, without opening anything. With a
 /// snapshot it draws that one, and otherwise every state with made-up machines.
 @MainActor
@@ -53,6 +65,15 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
     unread.ram = nil
     var longName = laptop
     longName.name = "Somebody's Extra Long Laptop Name"
+    // The user's own picture, as the app keeps it: a file with clear parts.
+    let pictures = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: pictures) }
+    var pictured = pc
+    pictured.picture = String(repeating: "0", count: 64) + ".heic"
+    try png(PlaceholderShape(), scale: 1).write(to: pictured.pictureFile(in: pictures)!)
+    var picturedOffline = remoteOffline
+    picturedOffline.picture = pictured.picture
     // The app started five minutes ago, and on the other machine was off for a while.
     var started = laptop, restarted = pc
     started.ram?.history?.removeFirst(55)
@@ -68,6 +89,7 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
         // The clear and tinted appearances of macOS.
         ("one-color", [.machine(laptop), .machine(offline)], .fresh),
         ("remote-pc", [.machine(remote), .machine(remoteOffline), .machine(longAgo), .machine(neverReached)], .fresh),
+        ("own-picture", [.machine(laptop), .machine(pictured), .machine(picturedOffline)], .fresh),
         ("no-ram", [.machine(laptop), .machine(unread)], .fresh),
         ("long-name", [.machine(longName)], .fresh),
         ("config-problem", [.problem("\"ssh\" in machine 2 is missing.")], .fresh),
@@ -76,15 +98,17 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
     for (name, readings, age) in states {
         for scheme in [ColorScheme.light, .dark] {
             try save(
-                widgets(readings, age).environment(\.widgetRenderingMode, name == "one-color" ? .accented : .fullColor),
+                widgets(readings, age).environment(\.widgetRenderingMode, name == "one-color" ? .accented : .fullColor)
+                    .environment(\.pictures, pictures),
                 as: name, scheme, to: folder)
         }
     }
     for scheme in [ColorScheme.light, .dark] {
         for (name, machines) in [
             ("panel", [laptop, pc]), ("panel-pc", [remote, laptop]), ("panel-pc-offline", [remoteOffline, laptop, offline]),
+            ("panel-own-picture", [pictured, laptop]),
         ] {
-            try save(panel(machines), as: name, scheme, to: folder)
+            try save(panel(machines).environment(\.pictures, pictures), as: name, scheme, to: folder)
         }
     }
 }
@@ -104,10 +128,15 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
 }
 
 @MainActor private func save(_ view: some View, as name: String, _ scheme: ColorScheme, to folder: URL) throws {
-    let renderer = ImageRenderer(content: view.environment(\.colorScheme, scheme))
-    renderer.scale = 2
+    try png(view.environment(\.colorScheme, scheme), scale: 2)
+        .write(to: folder.appending(path: "\(name)-\(scheme == .light ? "light" : "dark").png"))
+}
+
+@MainActor private func png(_ view: some View, scale: CGFloat) throws -> Data {
+    let renderer = ImageRenderer(content: view)
+    renderer.scale = scale
     guard let image = renderer.cgImage,
         let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
     else { throw CocoaError(.fileWriteUnknown) }
-    try png.write(to: folder.appending(path: "\(name)-\(scheme == .light ? "light" : "dark").png"))
+    return png
 }

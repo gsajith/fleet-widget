@@ -62,3 +62,14 @@ func theUptimeCountsWholeMinutes(seconds: Int, text: String) {
     #expect(oneLine("\u{202E}shed\u{200B}-cam\t👩‍🌾 ") == "shed-cam 👩‍🌾")
     #expect(oneLine("\u{200B}\n") == nil)
 }
+
+/// A field missing from the list of saved ones would be lost without an error.
+@Test func theNamesAreTheOnlyThingNotSaved() throws {
+    var machine = Machine(
+        name: "Attic PC", kind: .desktop, online: true, ram: Memory(used: 1, installed: 2), vram: Memory(used: 1, installed: 2),
+        agents: 1, lastSeen: FakeClock.start, picture: "attic.png", diskFreeGB: 3, ramInUse: 4, uptime: 5, agentNames: ["shed-cam"])
+    #expect(Mirror(reflecting: machine).children.allSatisfy { "\($0.value)" != "nil" })
+    let read = try JSONDecoder().decode(Machine.self, from: JSONEncoder().encode(machine))
+    machine.agentNames = nil
+    #expect(read == machine)
+}

@@ -32,17 +32,19 @@ public struct Collector: Sendable {
     private let files: MacFiles
     private let config: Config
     private let problem: Config.Problem?
+    private let pictures: MachinePictures?
 
-    /// `problem` is what is wrong with the config file.
+    /// `problem` is what is wrong with the config file. Without `pictures` no machine has its own.
     public init(
         runner: any CommandRunner, clock: any CollectorClock, config: Config = Config(),
-        problem: Config.Problem? = nil, files: MacFiles = .real
+        problem: Config.Problem? = nil, pictures: MachinePictures? = nil, files: MacFiles = .real
     ) {
         self.runner = runner
         self.clock = clock
         self.files = files
         self.config = config
         self.problem = problem
+        self.pictures = pictures
     }
 
     /// Hands over each new snapshot. The lines of the last hour and the times a PC was last seen go on
@@ -72,6 +74,7 @@ public struct Collector: Sendable {
                     points: machine[keyPath: figure.path]?.history ?? [], endsAt: machine.lastSeen ?? earlier!.takenAt)
             }
         }
+        var pictures = pictures
         var last = earlier
         repeat {
             let started = clock.now
@@ -98,6 +101,8 @@ public struct Collector: Sendable {
                         machines[index][keyPath: figure.path]!.history = line.points
                     }
                 }
+                let copies = await pictures?.update(for: machines.map(\.name)) ?? [:]
+                for index in machines.indices { machines[index].picture = copies[machines[index].name] }
                 let snapshot = Snapshot(takenAt: takenAt, machines: machines)
                 last = snapshot
                 deliver(snapshot)

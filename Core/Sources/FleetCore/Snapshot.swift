@@ -42,6 +42,8 @@ public struct Machine: Codable, Equatable, Sendable {
     public var agents: Int?
     /// When a remote machine last answered. Nil on this Mac, and on a machine that never did.
     public var lastSeen: Date?
+    /// The file name of the user's own picture, a small copy in the app group folder. Nil without one.
+    public var picture: String?
     /// Free on the system's disk, in whole GB as that system counts them: 1000 MB on a Mac, 1024 on Windows.
     public var diskFreeGB: Int?
     /// The bytes Windows itself calls in use. `ram` adds what the hardware reserves, almost 1 GB. Nil on a Mac.
@@ -52,7 +54,7 @@ public struct Machine: Codable, Equatable, Sendable {
     public var agentNames: [String]?
 
     private enum CodingKeys: CodingKey {
-        case name, kind, online, ram, vram, agents, lastSeen, diskFreeGB, ramInUse, uptime
+        case name, kind, online, ram, vram, agents, lastSeen, picture, diskFreeGB, ramInUse, uptime
     }
 }
 
