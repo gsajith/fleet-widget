@@ -21,7 +21,7 @@ func hasAncestor(_ pid: Int, in ancestors: Set<Int>, parents: [Int: Int]) -> Boo
     return false
 }
 
-/// Counts open agent sessions in the output of `ps -axo pid=,ppid=,comm=`. A session is a live
+/// Counts open agent sessions in lines of process, parent and command, as `ps -axo pid=,ppid=,comm=` prints. A session is a live
 /// process with an agent's executable name, idle or not. One started by another agent process,
 /// directly or through a shell, belongs to that session and is not counted. Neither is a `hermes`
 /// process or one that it started.

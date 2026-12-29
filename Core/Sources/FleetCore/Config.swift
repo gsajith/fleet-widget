@@ -20,6 +20,8 @@ public struct Config: Equatable, Sendable {
     /// As in `Remote`, for this Mac.
     var hermes: String?
     var remotes: [Remote] = []
+    /// The executable names that count as an agent, on every machine. Claude Code and Codex by default.
+    var agentNames: Set = ["claude", "codex"]
 
     public init() {}
 
@@ -49,6 +51,13 @@ public struct Config: Equatable, Sendable {
         }
         if let mac = file.thisMac?.name { thisMac = try Self.name(mac, in: "thisMac") }
         hermes = try Self.hermes(file.thisMac?.hermes, in: "thisMac")
+        if let agents = file.agents {
+            // A path would match nothing, because the folder is left out of the comparison.
+            guard !agents.isEmpty, agents.allSatisfy({ $0.wholeMatch(of: /[^\s\/\\]([^\/\\]*[^\s\/\\])?/) != nil }) else {
+                throw Problem(text: "\"agents\" must hold the names of programs, without a folder.")
+            }
+            agentNames = Set(agents)
+        }
         for (index, entry) in (file.machines ?? []).enumerated() {
             let place = "machine \(index + 1)"
             // `ssh` would take a leading dash as an option.
@@ -70,7 +79,7 @@ public struct Config: Equatable, Sendable {
         func unknown(_ object: Any?, _ known: Set<String>, _ place: String) -> String? {
             (object as? [String: Any])?.keys.filter { !known.contains($0) }.min().map { "\"\($0)\"\(place)" }
         }
-        if let field = unknown(file, ["thisMac", "machines"], "") { return field }
+        if let field = unknown(file, ["thisMac", "machines", "agents"], "") { return field }
         if let field = unknown(file["thisMac"], ["name", "hermes"], " in thisMac") { return field }
         for (index, machine) in (file["machines"] as? [Any] ?? []).enumerated() {
             if let field = unknown(machine, ["name", "ssh", "hermes"], " in machine \(index + 1)") { return field }
@@ -103,6 +112,7 @@ public struct Config: Equatable, Sendable {
         }
         var thisMac: Mac?
         var machines: [Entry]?
+        var agents: [String]?
     }
 }
 
@@ -128,6 +138,7 @@ extension Config.Problem {
 
     /// Such as `"ssh" in machine 2`.
     private static func field(_ path: [any CodingKey]) -> String {
+        if let list = path.first, list.stringValue == "agents", path.count > 1 { return "Each name in \"agents\"" }
         let machine = path.compactMap(\.intValue).first.map { "machine \($0 + 1)" }
         guard let key = path.last, key.intValue == nil else { return machine.map { $0.capitalized } ?? "The file" }
         let parent = machine ?? path.dropLast().last?.stringValue

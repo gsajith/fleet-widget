@@ -2,10 +2,8 @@ import Foundation
 
 /// Reads the Mac the app runs on, with commands that only read.
 struct ThisMac {
-    /// The executable names of Claude Code and Codex.
-    static let agentNames: Set = ["claude", "codex"]
-
     let runner: any CommandRunner
+    let agentNames: Set<String>
     /// Text in the name or command line of the Hermes process. Nil when this Mac runs none.
     var hermes: String?
 
@@ -21,7 +19,7 @@ struct ThisMac {
             kind: .laptop,
             online: true,
             ram: usedMemory(vmStat: memory, physicalMemory: physicalMemory),
-            agents: processes.flatMap { openAgents(inProcessList: $0, names: Self.agentNames, hermes: hermes ?? []) },
+            agents: processes.flatMap { openAgents(inProcessList: $0, names: agentNames, hermes: hermes ?? []) },
             hermes: hermes.map { !$0.isEmpty })
     }
 

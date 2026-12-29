@@ -3,9 +3,8 @@
 A small macOS widget that shows how one of your machines is doing: its name, whether it is online, the
 number of open Claude Code and Codex sessions, its installed RAM and the share in use. Add it once for
 each machine. It reads the Mac it runs on, and Windows PCs over SSH. A PC with its own GPU memory also
-shows that as VRAM. A PC does not show its agents so far. A machine that runs Hermes, an assistant that
-works in the background, can show a small wing: filled while Hermes runs, an outline while it does not.
-Hermes is not in the count of sessions.
+shows that as VRAM. A machine that runs Hermes, an assistant that works in the background, can show a small
+wing: filled while Hermes runs, an outline while it does not. Hermes is not in the count of sessions.
 
 The line under each figure is the last hour, a point per minute. It survives a restart of the app.
 Minutes without a reading, such as while the Mac sleeps, leave a gap.
@@ -48,7 +47,10 @@ under Settings, Accounts.
 ### Add a Windows PC
 
 The PC needs Windows' own OpenSSH server, and `ssh <alias>` has to work from your Mac's terminal without
-asking for a password.
+asking for a password. By default Windows refuses the readings this app needs to a standard account over
+SSH, so the login is normally an administrator. To have agents in WSL counted, it has to be the account that
+runs them: WSL shows an account only its own distributions. An administrator's SSH session is elevated, so
+the commands this app runs inside WSL run from an elevated session.
 
 1. `mkdir -p ~/Library/Application\ Support/FleetWidget`
 2. `cp config.example.json ~/Library/Application\ Support/FleetWidget/config.json`, then edit it.
@@ -61,14 +63,17 @@ asking for a password.
 | `thisMac.hermes`, `machines[].hermes` | Text in the name or command line of that machine's Hermes process, in upper or lower case. Any process that holds it counts as Hermes and leaves the count of sessions, with whatever it started, so pick a text that no other one has. Optional, no wing without it |
 | `machines[].ssh` | A host alias from your `~/.ssh/config`, which keeps the address and user name |
 | `machines[].name` | Shown on the card. Optional, the alias without it |
+| `agents` | The program names that count as an agent, on every machine. Optional, `["claude", "codex"]` without it |
 
 Each name is used once: a widget remembers its machine by name, so pick the machine again after a
 rename. When the file has a mistake, every widget says which field to fix. The file stays outside the
 checkout. Git also ignores a `local/` folder.
 
 The app keeps one SSH connection to each PC open. It sends a PowerShell script through standard input,
-which reads the PC's memory and GPU memory about every 5 seconds and writes nothing there. With a `hermes`
-text it also goes through the running processes, and sends back only whether one matched. The script ends when the
+which reads the PC's memory and GPU memory about every 5 seconds and its processes about every 25, and writes
+nothing there. It looks inside the WSL 2 distributions that are running and leaves a stopped one stopped. When WSL
+does not answer, the card shows no agent count. With a `hermes` text it also looks for Hermes about every 5
+seconds, among the processes of Windows and not inside WSL, and sends back which one matched, never a command line. The script ends when the
 connection does, and the connection ends when the app does. A PC that gave no sample for 30 seconds
 turns grey and says when it was last seen. The app keeps trying it, and waits at most 60 seconds after
 a failed try.
@@ -119,7 +124,8 @@ Demo pictures show layout and text only: glass is judged on a placed widget.
 
 ## Work on it
 
-- `swift test --package-path Core` runs the tests.
+- `swift test --package-path Core` runs the tests. Those that run the PC's script need PowerShell 7, as
+  `pwsh` on the `PATH` or in `build/pwsh`, and are skipped without it.
 - `~/Applications/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots <folder>` draws demo
   widgets and the panel to PNG files, in light and dark. With `-snapshot <file>` it draws that file.
 - `swift scripts/placed.swift desktop notification-center` checks that the widget is placed there.
