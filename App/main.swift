@@ -11,6 +11,7 @@ import WidgetKit
 //   -firstRun YES          turn on Open at login in a preview copy too, as the real app's first run does
 //   -removeLoginItem YES   turn off Open at login, then quit
 //   -screenshots <folder>  draw demo widgets to PNG files, then quit
+//   -picture <file>        in screenshots without a snapshot: the own picture of a made-up machine
 //   -snapshot <file>       in demo, preview and screenshots: show this saved snapshot
 //   -once YES              in demo and preview: save one time, then quit
 // The preview copy always shows the made-up machines, however it is started.
@@ -66,7 +67,8 @@ if let path = UserDefaults.standard.string(forKey: "snapshot") {
 
 if let folder = UserDefaults.standard.string(forKey: "screenshots") {
     do {
-        try saveScreenshots(to: URL(filePath: folder), of: givenSnapshot)
+        let picture = UserDefaults.standard.string(forKey: "picture").map { URL(filePath: $0) }
+        try saveScreenshots(to: URL(filePath: folder), of: givenSnapshot, picture: picture)
         exit(0)
     } catch {
         log.error("Could not save the screenshots: \(error)")

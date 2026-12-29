@@ -1,19 +1,28 @@
 # Fleet Widget
 
-A small macOS widget that shows how one of your machines is doing: its name, whether it is online, the
-number of open Claude Code and Codex sessions, its installed RAM and the share in use. Hermes, an assistant that
-works in the background, can count as one more. Add the widget once for
-each machine. It reads the Mac it runs on, and Windows PCs over SSH. With Tailscale on this Mac you pick a PC from
-its list, without a config file. A PC with its own GPU memory also
-shows that as VRAM.
-
-The line under each figure is the last hour, a point per minute. It survives a restart of the app.
-Minutes without a reading, such as while the Mac sleeps, leave a gap.
-
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/widget-dark.png">
-  <img src="docs/screenshots/widget-light.png" width="344" alt="Two widgets in demo mode, each showing a made-up machine">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/header-narrow-dark.png">
+  <source media="(max-width: 600px)" srcset="docs/header-narrow-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/header-dark.png">
+  <img src="docs/header-light.png" alt="fleet-widget with its floating panel: glass squares, one per machine, each showing RAM, VRAM and open coding agent sessions.">
 </picture>
+
+fleet-widget is a macOS widget with one small glass square per machine.
+
+- RAM with the last hour as a line, VRAM on a machine with its own GPU memory, and the number of open coding agent sessions.
+- It reads this Mac and your Windows PCs over SSH. Nothing is installed on them.
+- Numbers are about 5 seconds old. Click a square for a larger live panel.
+- There is no server, account or telemetry.
+
+Point your coding agent at [AGENTS.md](AGENTS.md) and say "build this for me".
+
+## How it works
+
+Add the widget once for each machine. It counts open Claude Code and Codex sessions. Hermes, an assistant that
+works in the background, can count as one more. There is no Linux support yet.
+
+The line under each figure has a point per minute. It survives a restart of the app.
+Minutes without a reading, such as while the Mac sleeps, leave a gap.
 
 A click on a widget opens a floating panel: a large card for that machine and a small one for each other
 machine. A click on a small card makes it the large one. The numbers change with every reading. Escape or a click anywhere else closes it.
@@ -26,11 +35,6 @@ A background app with no Dock icon and no menu bar item reads the machines every
 result for the widget, then asks the widget to reload, so its numbers are about 5 seconds old. That
 pace was measured on one Mac in [issue #13](https://github.com/gsajith/fleet-widget/issues/13). If the
 app stops, the widget says after a minute how old its numbers are, and after two it turns grey.
-
-## Set it up with an agent
-
-Point your coding agent at this repo and say "build this for me". It follows [AGENTS.md](AGENTS.md) and
-stops at the few steps only you can do, such as adding the widget.
 
 ## Set it up yourself
 

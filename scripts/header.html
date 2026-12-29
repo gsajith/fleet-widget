@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- The README header and the social picture, from the pictures the app drew. scripts/header.sh opens it.
+     ?theme=light|dark, and &social for square corners and cards shrunk to fit. -->
+<meta charset="utf-8">
+<style>
+  * { margin: 0; box-sizing: border-box; }
+  /* Not on the body, whose background would fill the corners. */
+  main {
+    width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(125deg, #eef0fd, #f8effb 50%, #fdf4ee); border-radius: 48px;
+  }
+  .dark main { background: linear-gradient(125deg, #1d1f33, #26182d 50%, #2b1f1b); }
+  .social main { border-radius: 0; }
+  .cards { display: flex; align-items: center; gap: 48px; }
+  .widgets { display: grid; gap: 24px; }
+  /* Both widgets are in one picture, 32 px apart. */
+  .widgets div { width: 328px; height: 328px; overflow: hidden; }
+  .widgets div + div img { margin-left: -360px; }
+  /* The panel's large card. The small one beside it repeats a widget. */
+  .panel { width: 580px; overflow: hidden; }
+  img { display: block; }
+</style>
+<main><div class="cards">
+  <div class="widgets"><div><img data-name="two-machines"></div><div><img data-name="two-machines"></div></div>
+  <div class="panel"><img data-name="panel"></div>
+</div></main>
+<script>
+  const query = new URLSearchParams(location.search);
+  const social = query.has("social");
+  document.documentElement.classList.add(query.get("theme"));
+  document.documentElement.classList.toggle("social", social);
+  for (const img of document.images) {
+    img.src = `../build/header-shots/${img.dataset.name}-${query.get("theme")}.png`;
+  }
+  // Not innerHeight: headless Chrome gives the page its full height only for the screenshot.
+  const cards = document.querySelector(".cards");
+  if (social) onload = () => { cards.style.zoom = Math.min(1, (640 - 2 * 56) / cards.offsetHeight); };
+</script>

@@ -26,6 +26,10 @@ Demo pictures show layout and text only: glass is judged on a placed widget.
   `--filter PanelWindowTests` runs only its tests.
 - `~/Applications/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots <folder>` draws demo
   widgets and the panel to PNG files, in light and dark. With `-snapshot <file>` it draws that file.
+  `-picture <file>` is the image of the made-up machine that has its own picture.
+- `scripts/header.sh` rebuilds the README header and `docs/social-preview.png` from fresh demo screenshots.
+  Run it after a change to the look. It needs Google Chrome. `scripts/header.sh <photo>` shows that photo in place
+  of the drawn PC, and so does a `local/header-pc.png`.
 - `swift scripts/placed.swift desktop notification-center` checks that the widget is placed there.
 - `scripts/check-ram.py` checks the app's RAM figure against Activity Monitor, open on its Memory tab.
 
@@ -44,7 +48,7 @@ worktree, and `--stale --remove` unregisters them.
 | `Core` | A Swift package with no UI: reads the machine and sets the pace |
 | `App` | The background app: runs the core, saves the snapshot and shows the panel |
 | `Widget` | The widget extension: picks one machine from the snapshot |
-| `Shared` | The view, the machine drawings and the location of the saved files, used by both |
+| `Shared` | The view, the machine drawings, the picker and the location of the saved files, used by both |
 | `Glass` | A hand-written declaration of the WidgetKit call for the glass background |
 
 The glass background uses a WidgetKit call that Apple does not document, so a macOS update can remove
