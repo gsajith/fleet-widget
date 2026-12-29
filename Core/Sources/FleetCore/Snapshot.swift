@@ -177,7 +177,8 @@ public enum Reading: Equatable, Sendable {
 }
 
 extension Snapshot {
-    /// Made-up machines, for screenshots and the widget gallery.
+    /// Made-up machines, for screenshots and the widget gallery. Their figures and dates are fixed, so
+    /// two runs draw the same pictures. `date` is only when the snapshot counts as taken.
     public static func demo(at date: Date = .now) -> Snapshot {
         Snapshot(
             takenAt: date,
@@ -194,7 +195,7 @@ extension Snapshot {
                 Machine(
                     name: "Garage PC", kind: .desktop, online: false,
                     ram: Memory(used: 29_400_000_000, installed: 32 * 1_073_741_824, history: demoHour(endsAt: 0.86)),
-                    lastSeen: date - 3 * 60 * 60),
+                    lastSeen: Date(timeIntervalSince1970: 1_780_000_000)),
             ])
     }
 
@@ -206,6 +207,21 @@ extension Snapshot {
             return end + 0.05 * ((t - 1) * 1.2 + wave * (1 - pow(t, 8)))
         }
     }
+}
+
+/// What a demo or preview app does with its made-up or saved machines: it saves them as taken now,
+/// again after every sample interval, or the widget would turn grey. With `once` it saves one time, so
+/// that the numbers can be watched as they age.
+@MainActor public func saveAsNew(
+    _ snapshot: Snapshot, once: Bool, clock: some CollectorClock, save: (Snapshot) -> Void
+) async {
+    repeat {
+        var new = snapshot
+        new.takenAt = clock.now
+        save(new)
+        if once { return }
+        do { try await clock.sleep(for: Collector.sampleInterval) } catch { return }
+    } while true
 }
 
 /// Writes, then asks for a reload. A write that throws asks for none.

@@ -6,6 +6,8 @@
 	<string>$(APP_GROUP)</string>
 	<key>CFBundleDisplayName</key>
 	<string>Fleet Widget$(NAME_LABEL)</string>
+	<key>PreviewSuffix</key>
+	<string>$(PREVIEW_SUFFIX)</string>
 	<key>PreviewStamp</key>
 	<string>$(PREVIEW_STAMP)</string>
 	<key>LSUIElement</key>
