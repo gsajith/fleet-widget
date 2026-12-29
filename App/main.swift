@@ -36,11 +36,14 @@ if let folder = UserDefaults.standard.string(forKey: "screenshots") {
         exit(1)
     }
 } else if UserDefaults.standard.bool(forKey: "demo") {
-    save(.demo())
+    // Saved again and again, as real readings are, or the widget would turn grey.
+    Task {
+        repeat { save(.demo()) } while (try? await SystemClock().sleep(for: Collector.sampleInterval)) != nil
+    }
 } else {
     Task {
         await Collector(runner: SystemCommandRunner(), clock: SystemClock())
-            .run { save($0) }
+            .run(after: Snapshot(contentsOf: SnapshotFile.url)) { save($0) }
     }
 }
 app.run()
