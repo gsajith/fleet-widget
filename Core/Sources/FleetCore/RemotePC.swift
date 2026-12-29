@@ -11,18 +11,24 @@ struct RemotePC {
     /// Runs on the PC and only reads. It first looks up the process that serves this connection, `sshd` or
     /// from OpenSSH 9.8 on `sshd-session`, and ends when that is gone: Windows does not end a command whose connection was lost.
     /// PowerShell reads its input line by line, so this has to be one line.
-    static let probe = [
+    ///
+    /// `hermes` goes in as Base64, whose letters cannot end the quotes around it, so PowerShell never reads it as
+    /// code. It also keeps the text out of the probe's own command lines. The probe and the shell that `sshd`
+    /// started it from are still left out, for a text such as "powershell".
+    static func probe(hermes: String? = nil) -> String { [
         "$ProgressPreference = 'SilentlyContinue'",
         "$id = $PID",
         "do { $p = Get-CimInstance Win32_Process -Filter \"ProcessId=$id\"; $id = $p.ParentProcessId } while ($p -and $p.Name -notin 'sshd.exe', 'sshd-session.exe')",
         "$installed = [long](Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum",
         startWsl, readWsl, writeAgents,
+        "$hermes = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('\(Data((hermes ?? "").utf8).base64EncodedString())'))",
+        "$own = $PID, (Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId",
         "$turn = 0",
         "while ($p -and (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue)) { $os = Get-CimInstance Win32_OperatingSystem; [Console]::Out.WriteLine(\"ram $($os.FreePhysicalMemory) $($os.TotalVisibleMemorySize) $installed\")",
         vramProbe,
         "if ($turn++ % 6 -eq 0) { Write-Agents }",
         "Start-Sleep 5 }",
-    ].joined(separator: "; ")
+    ].joined(separator: "; ") }
 
     /// Prints used and total dedicated bytes of each adapter, or "vram" alone without any. The counters know
     /// an adapter only by its LUID, and the DirectX key holds the size for each LUID. `AdapterRAM` of
@@ -35,7 +41,7 @@ struct RemotePC {
     ].joined(separator: "; ")
 
     // The functions of the probe that list processes. The PC sends every process and the counting is done
-    // here, so the names to match never leave this Mac.
+    // here, so the names of the agents never leave this Mac. Only the text of `hermes` does.
 
     /// Starts `wsl.exe` with nothing on its input. The one in System32 only starts this one, and a stop
     /// would miss it. Windows names the folders, because a user can change the variables that hold them.
@@ -73,12 +79,15 @@ struct RemotePC {
     /// In WSL the states Z and X mark a process that has ended, which is no session.
     /// Windows gives a used process number out again, so a parent younger than its child is not its parent.
     /// The Claude desktop app is no session, but its file is called claude.exe too.
+    /// A process with the text of `hermes` in its name or command line is listed as ":hermes". The colon is cut from
+    /// every other name. The command line stays on the PC.
     private static let writeAgents = #"""
         function Write-Agents { try { \#
         $all = @(Get-CimInstance Win32_Process); $made = @{}; foreach ($one in $all) { $made[$one.ProcessId] = $one.CreationDate }; \#
         $lists = @(($all | ForEach-Object { \#
         $parent = if ($made[$_.ParentProcessId] -gt $_.CreationDate) { 0 } else { $_.ParentProcessId }; \#
-        $name = if ($_.ExecutablePath -match '\\AnthropicClaude\\|\\WindowsApps\\Claude_') { 'desktop app' } else { $_.Name -creplace '[^A-Za-z0-9_. -]', '_' }; \#
+        $name = if ($hermes -and $_.ProcessId -notin $own -and "$($_.Name)`n$($_.CommandLine)".IndexOf($hermes, [StringComparison]::OrdinalIgnoreCase) -ge 0) { ':hermes' } \#
+        elseif ($_.ExecutablePath -match '\\AnthropicClaude\\|\\WindowsApps\\Claude_') { 'desktop app' } else { $_.Name -creplace '[^A-Za-z0-9_. -]', '_' }; \#
         "$($_.ProcessId) $parent $name" }) -join '/'); \#
         if ($all.Name -match '^vmmem(WSL)?$') { \#
         $until = (Get-Date).AddSeconds(3); \#
@@ -139,7 +148,7 @@ struct RemotePC {
         }
         // The second test covers a clock set back.
         if connection == nil, now >= retryAt || retryAt > now + Self.retryDelays.upperBound {
-            connection = try? runner.start("/usr/bin/ssh", Self.arguments(for: remote.ssh), input: Self.probe)
+            connection = try? runner.start("/usr/bin/ssh", Self.arguments(for: remote.ssh), input: Self.probe(hermes: remote.hermes))
             heard = now
         }
         return Machine(
@@ -171,8 +180,10 @@ struct RemotePC {
         let names = Set(agentNames.flatMap { [$0, $0 + ".exe", String($0.prefix(15))] }
             .map { $0.replacing(/[^A-Za-z0-9_. -]/, with: "_") })
         let lists = line.dropFirst("agents ".count).split(separator: "|", omittingEmptySubsequences: false)
-        let counts = lists.compactMap {
-            FleetCore.openAgents(inProcessList: String($0.replacing("/", with: "\n")), names: names)
+        let counts = lists.compactMap { list in
+            let text = String(list.replacing("/", with: "\n"))
+            let hermes = Set(processList(text).filter { $0.command == ":hermes" }.map(\.pid))
+            return FleetCore.openAgents(inProcessList: text, names: names, hermes: hermes)
         }
         return counts.count == lists.count ? counts.reduce(0, +) : nil
     }
