@@ -21,17 +21,18 @@ final class FakeLoginItem: LoginItem {
     func unregister() throws { status = .off }
 }
 
+/// Stands in for the preferences file, so that a test run leaves none behind.
+final class MemoryDefaults: UserDefaults, @unchecked Sendable {
+    private var values: [String: Bool] = [:]
+
+    override func bool(forKey key: String) -> Bool { values[key] ?? false }
+    override func set(_ value: Bool, forKey key: String) { values[key] = value }
+}
+
 struct OpenAtLoginTests {
     private let item = FakeLoginItem()
-    private let defaults: UserDefaults
+    private let defaults = MemoryDefaults()
     private var openAtLogin: OpenAtLogin { OpenAtLogin(item: item, defaults: defaults) }
-
-    init() {
-        // Never saved: nothing here outlives the test.
-        let name = "OpenAtLoginTests-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-    }
 
     @Test func theFirstRunTurnsItOn() throws {
         try openAtLogin.turnOnAtFirstRun()
