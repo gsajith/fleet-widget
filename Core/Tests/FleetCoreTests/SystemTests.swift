@@ -19,6 +19,15 @@ import Testing
     }
 }
 
+/// Such as a script that runs the real command: that one holds the output open after the script is gone.
+@Test func aCommandThatHangsBehindAScriptIsStopped() async {
+    let started = ContinuousClock.now
+    await #expect(throws: (any Error).self) {
+        try await SystemCommandRunner(timeout: 0.2).run("/bin/sh", ["-c", "sleep 150; echo"])
+    }
+    #expect(ContinuousClock.now - started < .seconds(140))
+}
+
 @Test func readsTheMacItRunsOn() async throws {
     var snapshots: [Snapshot] = []
     // Without detection, which would ask the real Tailscale.

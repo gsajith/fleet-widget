@@ -27,7 +27,9 @@ public struct SystemCommandRunner: CommandRunner {
                 do {
                     try process.run()
                     let stop = DispatchWorkItem {
-                        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                        // With all it started, which hold the pipe open too: Tailscale's command is a script.
+                        // Foundation starts each process in a group of its own.
+                        if process.isRunning { kill(-process.processIdentifier, SIGKILL) }
                     }
                     DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: stop)
                     // Read to the end before waiting: a full pipe would block the command.
