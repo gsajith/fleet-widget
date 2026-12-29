@@ -35,14 +35,19 @@ struct ThisMac {
     /// 1 GB less, because they leave out what the hardware reserves.
     private func usedMemory(vmStat: String?, physicalMemory: String?) -> Memory? {
         guard let vmStat,
-            let physical = trimmed(physicalMemory).flatMap(Int.init), physical > 0,
+            let physical = trimmed(physicalMemory).flatMap(Int.init),
             let pageSize = vmStat.firstMatch(of: /page size of (\d+) bytes/).flatMap({ Int($0.1) }),
             let free = pages("Pages free", in: vmStat),
             let fileBacked = pages("File-backed pages", in: vmStat),
             let purgeable = pages("Pages purgeable", in: vmStat)
         else { return nil }
-        return Memory(
-            used: physical - (free + fileBacked + purgeable) * pageSize, installed: physical)
+        // Counts too large to add or multiply give no reading.
+        let (some, first) = free.addingReportingOverflow(fileBacked)
+        let (unused, second) = some.addingReportingOverflow(purgeable)
+        let (bytes, third) = unused.multipliedReportingOverflow(by: pageSize)
+        let (used, fourth) = physical.subtractingReportingOverflow(bytes)
+        guard !first, !second, !third, !fourth else { return nil }
+        return Memory(used: used, installed: physical)
     }
 
     /// The count on a line such as "Pages free:      17520."
