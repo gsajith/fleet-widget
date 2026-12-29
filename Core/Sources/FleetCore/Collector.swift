@@ -51,35 +51,45 @@ public struct Collector: Sendable {
         isolation: isolated (any Actor)? = #isolation,
         _ deliver: (Snapshot) -> Void
     ) async {
+        // This Mac comes first in a snapshot. A PC that got its name must not take over its figures.
+        let savedPCs = earlier?.machines.dropFirst() ?? []
         var remotes = config.remotes.map { remote in
-            RemotePC(remote, runner: runner, saved: earlier?.machines.first { $0.name == remote.name })
+            RemotePC(remote, runner: runner, saved: savedPCs.first { $0.name == remote.name })
         }
-        // By machine name. Kept here and not in the last snapshot, which has no line when a read failed.
-        var lines: [String: RAMLine] = [:]
-        for machine in earlier?.machines ?? [] {
-            // An offline PC's line ends when it was last seen.
-            lines[machine.name] = RAMLine(
-                points: machine.ram?.history ?? [], endsAt: machine.lastSeen ?? earlier!.takenAt)
+        // One per machine, this Mac's first. Kept here and not in the last snapshot, which has no line
+        // when a read failed.
+        var lines = [RAMLine()] + config.remotes.map { remote in
+            RAMLine(of: savedPCs.first { $0.name == remote.name }, in: earlier)
         }
+        var last = earlier
+        var isFirst = true
         repeat {
             let started = clock.now
             var mac = await ThisMac(runner: runner).sample()
             if let name = config.thisMac { mac.name = name }
             let takenAt = clock.now
-            var machines = [mac]
-            for index in remotes.indices { machines.append(remotes[index].sample(at: takenAt)) }
-            for index in machines.indices {
-                let machine = machines[index]
-                guard let ram = machine.ram else { continue }
-                var line = lines[machine.name, default: RAMLine()]
-                // A PC without a new sample shows its last figure, which is no new point.
-                if machine.lastSeen == nil || machine.lastSeen == takenAt {
-                    line.add(Double(ram.used) / Double(ram.installed), at: takenAt)
-                    lines[machine.name] = line
+            if let problem = problem?.text ?? sharedName(mac.name) {
+                // Keeps what was saved, for when the file is fixed.
+                var broken = last ?? Snapshot(takenAt: takenAt, machines: [mac])
+                broken.problem = problem
+                deliver(broken)
+            } else {
+                if isFirst { lines[0] = RAMLine(of: earlier?.machines.prefix(1).first { $0.name == mac.name }, in: earlier) }
+                isFirst = false
+                var machines = [mac]
+                for index in remotes.indices { machines.append(remotes[index].sample(at: takenAt)) }
+                for (index, machine) in machines.enumerated() {
+                    guard let ram = machine.ram else { continue }
+                    // A PC without a new sample shows its last figure, which is no new point.
+                    if machine.lastSeen == nil || machine.lastSeen == takenAt {
+                        lines[index].add(Double(ram.used) / Double(ram.installed), at: takenAt)
+                    }
+                    machines[index].ram!.history = lines[index].points
                 }
-                machines[index].ram!.history = line.points
+                let snapshot = Snapshot(takenAt: takenAt, machines: machines)
+                last = snapshot
+                deliver(snapshot)
             }
-            deliver(Snapshot(takenAt: takenAt, machines: machines, problem: problem?.text ?? sharedName(mac.name)))
 
             // The time spent reading comes off the wait. The upper bound covers a clock set back.
             let spent = clock.now.timeIntervalSince(started)
@@ -104,9 +114,11 @@ private struct RAMLine {
 
     init() {}
 
-    init(points: [Double?], endsAt date: Date) {
-        self.points = points
-        minute = Self.minute(of: date)
+    /// Goes on from a saved machine. An offline PC's line ends when it was last seen.
+    init(of machine: Machine?, in snapshot: Snapshot?) {
+        guard let machine, let snapshot else { return }
+        points = machine.ram?.history ?? []
+        minute = Self.minute(of: machine.lastSeen ?? snapshot.takenAt)
     }
 
     /// Adds this value at the end. Of the samples in one minute the latest counts, so

@@ -8,13 +8,13 @@ struct RemotePC {
     /// The wait before a new connection. It doubles after each failure.
     static let retryDelays: ClosedRange<TimeInterval> = 5...60
 
-    /// Runs on the PC and only reads. It first looks up the `sshd` process that serves this connection
-    /// and ends when that is gone: Windows does not end a command whose connection was lost.
+    /// Runs on the PC and only reads. It first looks up the process that serves this connection, `sshd` or
+    /// from OpenSSH 9.8 on `sshd-session`, and ends when that is gone: Windows does not end a command whose connection was lost.
     /// PowerShell reads its input line by line, so this has to be one line.
     static let probe = [
         "$ProgressPreference = 'SilentlyContinue'",
         "$id = $PID",
-        "do { $p = Get-CimInstance Win32_Process -Filter \"ProcessId=$id\"; $id = $p.ParentProcessId } while ($p -and $p.Name -ne 'sshd.exe')",
+        "do { $p = Get-CimInstance Win32_Process -Filter \"ProcessId=$id\"; $id = $p.ParentProcessId } while ($p -and $p.Name -notin 'sshd.exe', 'sshd-session.exe')",
         "$installed = [long](Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum",
         "while ($p -and (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue)) { $os = Get-CimInstance Win32_OperatingSystem; [Console]::Out.WriteLine(\"ram $($os.FreePhysicalMemory) $($os.TotalVisibleMemorySize) $installed\"); Start-Sleep 5 }",
     ].joined(separator: "; ")
@@ -79,7 +79,7 @@ struct RemotePC {
             + ["--", alias, "powershell -NoProfile -NonInteractive -Command -"]
     }
 
-    /// A line such as "ram 4846540 32671812 34359738368": free and usable KB, then installed bytes.
+    /// A line such as "ram 4000000 33000000 34359738368": free and usable KB, then installed bytes.
     /// Like on the Mac, what the hardware reserves counts as used. A PC that does not report what is
     /// installed gives 0, and then the usable memory stands in.
     private static func memory(_ line: String) -> Memory? {

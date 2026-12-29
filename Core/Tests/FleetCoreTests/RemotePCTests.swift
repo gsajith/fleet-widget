@@ -16,7 +16,7 @@ private final class PCRunner: CommandRunner {
     let stops = Mutex(0)
 
     init(
-        clock: FakeClock, line: String = "ram 4194304 32671812 34359738368", hangs: Bool = false,
+        clock: FakeClock, line: String = "ram 4194304 33000000 34359738368", hangs: Bool = false,
         up: @escaping @Sendable (TimeInterval) -> Bool
     ) {
         (self.clock, self.line, self.hangs, self.up) = (clock, line, hangs, up)
@@ -67,12 +67,12 @@ private func run(_ pc: PCRunner, saved: Snapshot? = nil) async -> [TimeInterval:
     #expect(machine.vram == nil)
 }
 
-/// Figures read once from a real 32 GB PC. Windows' own count said 4,880,130,048 bytes were available.
+/// Windows counts the used part of the usable memory, and the card the used part of the installed memory.
 @Test func thePercentageIsCloseToWindowsOwn() async throws {
-    let line = "ram 4846540 32671812 34359738368"
+    let line = "ram 4000000 33000000 34359738368"
     let snapshots = await run(PCRunner(clock: FakeClock(until: 5), line: line) { _ in true })
     let percent = try #require(snapshots[5]?.machines[1].ram?.percent)
-    let windows = 100 * (1 - 4_880_130_048 / (32_671_812.0 * 1024))
+    let windows = 100 * (1 - 4_000_000 / 33_000_000.0)
     #expect(abs(Double(percent) - windows) <= 3)
 }
 
@@ -168,19 +168,49 @@ func aGarbledLineIsNoSample(line: String) async {
     #expect(!String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self).contains("secret-alias"))
 }
 
-@Test func theConfigNamesThisMacAndABrokenOneStillReadsIt() async throws {
-    func first(_ json: String, problem: Config.Problem? = nil) async throws -> Snapshot {
+@Test func theConfigNamesThisMacAndNoPCMayShareItsName() async throws {
+    func first(_ json: String) async throws -> Snapshot {
         var snapshots: [Snapshot] = []
         let config = try Config(json: Data(json.utf8))
-        await Collector(runner: ScriptedRunner(answers: healthy), clock: FakeClock(), config: config, problem: problem)
+        await Collector(runner: ScriptedRunner(answers: healthy), clock: FakeClock(), config: config)
             .run { snapshots.append($0) }
         return try #require(snapshots.first)
     }
     #expect(try await first(#"{"thisMac": {"name": "Desk"}}"#).machines.map(\.name) == ["Desk"])
-    let broken = try await first("{}", problem: Config.Problem(text: "Broken."))
-    #expect(broken.problem == "Broken.")
-    #expect(broken.machines.map(\.name) == ["Studio Laptop"])
     // The computer name, which the config file cannot know.
     let shared = try await first(#"{"machines": [{"ssh": "a", "name": "Studio Laptop"}]}"#)
     #expect(shared.problem == "\"name\" in machine 1 is also this Mac's name.")
+}
+
+@Test func aStartWithABrokenConfigKeepsWhatWasSaved() async throws {
+    let saved = try #require(await run(PCRunner(clock: FakeClock(until: 65)) { $0 <= 20 })[65])
+    #expect(saved.machines[0].ram?.history?.count == 2)
+    var broken: [Snapshot] = []
+    await Collector(
+        runner: ScriptedRunner(answers: healthy), clock: FakeClock(until: 5), problem: Config.Problem(text: "Broken.")
+    ).run(after: saved) { broken.append($0) }
+    #expect(broken.map(\.problem) == ["Broken.", "Broken."])
+    #expect(broken.last?.machines == saved.machines)
+    // The next start with a good file.
+    let clock = FakeClock(until: 130)
+    clock.advance(by: 125)
+    let fixed = await run(PCRunner(clock: clock) { _ in false }, saved: broken.last)[125]
+    #expect(fixed?.problem == nil)
+    #expect(fixed?.machines[0].ram?.history?.count == 3)
+    #expect(fixed?.machines[1].lastSeen == saved.machines[1].lastSeen)
+    #expect(fixed?.machines[1].ram == saved.machines[1].ram)
+}
+
+@Test func aPCDoesNotTakeOverThisMacsSavedFigures() async throws {
+    // This Mac was saved under the name the PC has now.
+    let mac = Machine(
+        name: "Attic PC", kind: .laptop, online: true, ram: Memory(used: 1, installed: 2, history: [0.5]))
+    let saved = Snapshot(takenAt: FakeClock.start, machines: [mac])
+    let snapshot = await run(PCRunner(clock: FakeClock()) { _ in false }, saved: saved)[0]
+    #expect(snapshot?.machines[1].name == "Attic PC")
+    #expect(snapshot?.machines[1].ram == nil)
+}
+
+@Test func theProbeKnowsBothNamesOfTheProcessThatServesAConnection() {
+    #expect(RemotePC.probe.contains("'sshd.exe', 'sshd-session.exe'"))
 }

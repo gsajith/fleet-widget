@@ -34,6 +34,7 @@ public struct Config: Equatable, Sendable {
     }
 
     init(json: Data) throws(Problem) {
+        if let field = Self.unknownField(json) { throw Problem(text: "\(field) is not a known field.") }
         let file: File
         do {
             file = try JSONDecoder().decode(File.self, from: json)
@@ -56,6 +57,20 @@ public struct Config: Equatable, Sendable {
             }
             remotes.append(Remote(name: name, ssh: entry.ssh))
         }
+    }
+
+    /// A misspelled field, such as `"shh" in machine 2`. Decoding would pass over it.
+    private static func unknownField(_ json: Data) -> String? {
+        guard let file = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { return nil }
+        func unknown(_ object: Any?, _ known: Set<String>, _ place: String) -> String? {
+            (object as? [String: Any])?.keys.filter { !known.contains($0) }.min().map { "\"\($0)\"\(place)" }
+        }
+        if let field = unknown(file, ["thisMac", "machines"], "") { return field }
+        if let field = unknown(file["thisMac"], ["name"], " in thisMac") { return field }
+        for (index, machine) in (file["machines"] as? [Any] ?? []).enumerated() {
+            if let field = unknown(machine, ["name", "ssh"], " in machine \(index + 1)") { return field }
+        }
+        return nil
     }
 
     private static func name(_ text: String, in place: String) throws(Problem) -> String {

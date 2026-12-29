@@ -40,6 +40,9 @@ private func problem(_ json: String) -> String? {
     (#"{"thisMac": "Studio Laptop"}"#, "\"thisMac\" must be an object."),
     (#"{"thisMac": {"name": 5}}"#, "\"name\" in thisMac must be text."),
     (#"{"thisMac": {"name": " "}}"#, "\"name\" in thisMac is empty."),
+    (#"{"machines": [{"ssh": "a"}, {"shh": "b"}]}"#, "\"shh\" in machine 2 is not a known field."),
+    (#"{"thisMac": {"nmae": "Desk"}}"#, "\"nmae\" in thisMac is not a known field."),
+    (#"{"machine": []}"#, "\"machine\" is not a known field."),
     ("[]", "The file must be an object."),
     ("{\n\"machines\": [\n}", "It is not valid JSON. Look at line 3."),
     // `ssh` would run the command in this option on the Mac.

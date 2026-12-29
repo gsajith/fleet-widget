@@ -51,7 +51,8 @@ checkout. Git also ignores a `local/` folder.
 The app keeps one SSH connection to each PC open. It sends a PowerShell script through standard input,
 which reads the PC's memory every 5 seconds and writes nothing there. The script ends when the
 connection does, and the connection ends when the app does. A PC that gave no sample for 30 seconds
-turns grey and says when it was last seen, and the app tries it again at most 60 seconds apart.
+turns grey and says when it was last seen. The app keeps trying it, and waits at most 60 seconds after
+a failed try.
 
 `./run.sh demo` shows made-up machines instead. `pkill -x FleetWidget` stops the app.
 
