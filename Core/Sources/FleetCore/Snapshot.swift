@@ -45,18 +45,8 @@ public struct Memory: Codable, Equatable, Sendable {
     /// Used over installed, as whole percent.
     public var percent: Int { Int((Double(used) / Double(installed) * 100).rounded()) }
 
-    /// Used and installed, such as "40 / 64 GB".
-    public var amounts: String { "\(gigabytes(used)) / \(gigabytes(installed)) GB" }
-
-    /// The same amounts for VoiceOver.
-    var spokenAmounts: String { "\(gigabytes(used)) of \(gigabytes(installed)) gigabytes" }
-
-    /// Counted in 1024s, as About This Mac does. One decimal below 10 GB, unless it is a zero.
-    private func gigabytes(_ bytes: Int) -> String {
-        let value = Double(bytes) / 1_073_741_824
-        let tenths = (value * 10).rounded() / 10
-        return tenths < 10 && tenths != tenths.rounded() ? "\(tenths)" : "\(Int(value.rounded()))"
-    }
+    /// Installed memory in whole GB. Counted in 1024s, as About This Mac does.
+    public var installedGB: Int { Int((Double(installed) / 1_073_741_824).rounded()) }
 }
 
 extension Machine {
@@ -65,7 +55,7 @@ extension Machine {
         [
             name,
             online ? "online" : "offline",
-            ram.map { "RAM \($0.percent) percent, \($0.spokenAmounts)" },
+            ram.map { "RAM \($0.percent) percent of \($0.installedGB) gigabytes" },
             agents.map { $0 == 1 ? "1 agent" : "\($0) agents" },
         ]
         .compactMap { $0 }

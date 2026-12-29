@@ -44,16 +44,11 @@ private func firstSnapshot(_ answers: [String: String]) async throws -> Snapshot
 }
 
 @Test(arguments: [
-    // Installed GB, pages of 16 KB that are not used, and the card's two figures worked out by hand.
-    (8, 32_768, 94, "7.5 / 8 GB"),
-    (16, 420_000, 60, "9.6 / 16 GB"),
-    (24, 524_288, 67, "16 / 24 GB"),
-    (36, 1_966_080, 17, "6 / 36 GB"),
-    (64, 1_593_836, 62, "40 / 64 GB"),
-    (128, 0, 100, "128 / 128 GB"),
+    // Installed GB, pages of 16 KB that are not used, and the percentage worked out by hand.
+    (8, 32_768, 94), (16, 420_000, 60), (24, 524_288, 67), (64, 1_593_836, 62), (128, 0, 100),
 ])
-func thePercentageIsUsedOverInstalled(
-    installedGB: Int, unusedPages: Int, percent: Int, amounts: String
+func theCardShowsInstalledMemoryAndThePercentageOfItInUse(
+    installedGB: Int, unusedPages: Int, percent: Int
 ) async throws {
     var answers = healthy
     answers["sysctl"] = "\(installedGB * 1_073_741_824)\n"
@@ -64,9 +59,8 @@ func thePercentageIsUsedOverInstalled(
         File-backed pages:                             0.
         """
     let ram = try #require(try await firstSnapshot(answers).machines[0].ram)
+    #expect(ram.installedGB == installedGB)
     #expect(ram.percent == percent)
-    #expect(Int((Double(ram.used) / Double(ram.installed) * 100).rounded()) == percent)
-    #expect(ram.amounts == amounts)
 }
 
 @Test func countsEachOpenSessionOnceAndLeavesOutAgentsStartedByAgents() async throws {
