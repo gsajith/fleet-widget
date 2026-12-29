@@ -39,9 +39,10 @@ under Settings, Accounts.
 ### Add a Windows PC
 
 The PC needs Windows' own OpenSSH server, and `ssh <alias>` has to work from your Mac's terminal without
-asking for a password. A standard Windows account is a safer choice for it than an administrator.
-To have agents in WSL counted, it has to be the account that runs them: WSL shows an account only its own
-distributions.
+asking for a password. By default Windows refuses the readings this app needs to a standard account over
+SSH, so the login is normally an administrator. To have agents in WSL counted, it has to be the account that
+runs them: WSL shows an account only its own distributions. An administrator's SSH session is elevated, so
+the commands this app runs inside WSL run from an elevated session.
 
 1. `mkdir -p ~/Library/Application\ Support/FleetWidget`
 2. `cp config.example.json ~/Library/Application\ Support/FleetWidget/config.json`, then edit it.
