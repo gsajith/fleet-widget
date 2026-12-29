@@ -1,6 +1,6 @@
 import Foundation
 
-/// Counts open agent sessions in the output of `ps -axo pid=,ppid=,comm=`. A session is a live
+/// Counts open agent sessions in lines of process, parent and command, as `ps -axo pid=,ppid=,comm=` prints. A session is a live
 /// process with an agent's executable name, idle or not. One started by another agent process,
 /// directly or through a shell, belongs to that session and is not counted.
 /// Returns nil when the text holds no process at all.

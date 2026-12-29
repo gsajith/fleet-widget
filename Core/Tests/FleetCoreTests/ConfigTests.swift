@@ -23,6 +23,11 @@ private func problem(_ json: String) -> String? {
     #expect(try Config(contentsOf: URL(filePath: "/no/such/config.json")) == Config())
 }
 
+@Test func theAgentsAreClaudeCodeAndCodexUnlessTheFileNamesOthers() throws {
+    #expect(try Config(json: Data("{}".utf8)).agentNames == ["claude", "codex"])
+    #expect(try Config(json: Data(#"{"agents": ["made-up-agent"]}"#.utf8)).agentNames == ["made-up-agent"])
+}
+
 @Test func aFileThatCannotBeReadIsAProblem() {
     #expect(throws: Config.Problem(text: "The file cannot be read.")) { try Config(contentsOf: URL(filePath: "/tmp")) }
 }
@@ -43,6 +48,11 @@ private func problem(_ json: String) -> String? {
     (#"{"machines": [{"ssh": "a"}, {"shh": "b"}]}"#, "\"shh\" in machine 2 is not a known field."),
     (#"{"thisMac": {"nmae": "Desk"}}"#, "\"nmae\" in thisMac is not a known field."),
     (#"{"machine": []}"#, "\"machine\" is not a known field."),
+    (#"{"agents": "claude"}"#, "\"agents\" must be a list."),
+    (#"{"agents": ["claude", 5]}"#, "Each name in \"agents\" must be text."),
+    (#"{"agents": []}"#, "\"agents\" must hold the names of programs, without a folder."),
+    (#"{"agents": ["/opt/tools/claude"]}"#, "\"agents\" must hold the names of programs, without a folder."),
+    (#"{"agents": [" "]}"#, "\"agents\" must hold the names of programs, without a folder."),
     ("[]", "The file must be an object."),
     ("{\n\"machines\": [\n}", "It is not valid JSON. Look at line 3."),
     // `ssh` would run the command in this option on the Mac.
