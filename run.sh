@@ -15,8 +15,11 @@ if [ ! -f Local.xcconfig ]; then
   exit 1
 fi
 mkdir -p build
+# macOS reads the widget's kind and sizes again only when the build number is new.
+number=$(date +%y%m%d%H%M)
 if ! xcodebuild -project FleetWidget.xcodeproj -scheme FleetWidget -configuration Release \
-  -destination 'platform=macOS' -derivedDataPath build/dd build > build/build.log 2>&1; then
+  -destination 'platform=macOS' -derivedDataPath build/dd \
+  CURRENT_PROJECT_VERSION="$number" build > build/build.log 2>&1; then
   grep 'error:' build/build.log >&2 || true
   echo "The build failed. The full log is in build/build.log." >&2
   exit 1
@@ -41,4 +44,15 @@ pkill -U "$UID" -x FleetWidgetExtension || true
 args=()
 [ "${1:-}" = demo ] && args=(--args -demo YES)
 scripts/open-app.sh "$installed" ${args[@]+"${args[@]}"}
+echo "Installed build $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$installed/Contents/Info.plist")."
+# pluginkit names no build number, only the copy that provides the widget. It can lag behind the open.
+listed=
+for _ in 1 2 3 4 5; do
+  if pluginkit -m -v -i dev.fleetwidget.app.widget | grep -F "$installed/Contents/PlugIns/" > /dev/null; then
+    listed=yes
+    break
+  fi
+  sleep 1
+done
+[ -n "$listed" ] || echo "macOS does not list the installed widget yet. AGENTS.md has the troubleshooting." >&2
 echo "Fleet Widget is running in the background. Stop it with: pkill -x FleetWidget"
