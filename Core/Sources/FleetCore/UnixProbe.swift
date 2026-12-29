@@ -4,7 +4,7 @@ import Foundation
 /// once. It only reads, and has no here-document, which some shells write to a file.
 ///
 /// `sh` reads its script from the input line by line. The braces make it read all of it before it starts, and then nothing
-/// there can take the input. Folders of the system come first in the PATH.
+/// there can take the input. Only folders of the system are in the PATH, the last one that of NixOS.
 ///
 /// A lost connection closes the output. The next print then fails, at most about 5 seconds later, and the loop ends. Every turn
 /// prints once, with all of its lines, so the app never gets half a sample.
@@ -17,7 +17,7 @@ func unixProbe(for system: RemoteSystem, agentNames: Set<String>, hermes: String
     }
     return """
         {
-        PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH
+        PATH=/usr/bin:/bin:/usr/sbin:/sbin:/run/current-system/sw/bin
         LC_ALL=C
         own=$$
         agents=\(data(agentNames.sorted().joined(separator: "\n")))
@@ -96,7 +96,7 @@ private let agentLines = #"""
       }
       $0 == "--" { arguments = 1; next }
       arguments { read = 1; if (index(tolower($0), hermes)) is_hermes[$1] = 1; next }
-      $1 ~ /^[0-9]+$/ && $3 !~ /^[ZXx]/ {
+      $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 !~ /^[ZXx]/ {
         pid = $1; order[++last] = pid; parent[pid] = $2
         sub(/^ *[0-9]+ +[0-9]+ +[^ ]+ +/, ""); sub(/ +$/, ""); sub(/^.*\//, "")
         program[pid] = $0

@@ -188,8 +188,12 @@ struct RemotePC {
 
     mutating func sample(at now: Date) -> Machine {
         if let connection {
-            let lines = connection.newLines()
-            answer?.append(contentsOf: lines)
+            var lines = connection.newLines()
+            // An answer holds no sample, so a machine that prints on without an end is dropped like a silent one.
+            if answer != nil {
+                answer! += lines
+                lines = []
+            }
             if let line = lines.last(where: { $0.hasPrefix("agents") }) {
                 sessions = openAgents(line)
                 agents = sessions?.count

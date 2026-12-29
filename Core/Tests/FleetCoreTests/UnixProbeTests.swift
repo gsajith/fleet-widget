@@ -242,6 +242,14 @@ func theConfigIsOnlyData(shell: String) async throws {
     #expect(!lines.joined().contains("touch \(mark.path)"))
 }
 
+/// Another account must not have its own program run by putting it in a folder of the login.
+@Test func theProbeUsesOnlyToolsOfTheSystem() {
+    for system in [RemoteSystem.macOS, .linux] {
+        let path = unixProbe(for: system, agentNames: [], hermes: nil).matches(of: /PATH=(.*)/).map { String($0.1) }
+        #expect(path == ["/usr/bin:/bin:/usr/sbin:/sbin:/run/current-system/sw/bin"])
+    }
+}
+
 @Test func theProcessesAreReadOnceInSixTurns() throws {
     let lines = try probe(.linux, turns: 7, files: linux())
     #expect(lines.count { $0.hasPrefix("ram") } == 7)

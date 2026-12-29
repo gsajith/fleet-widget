@@ -121,6 +121,29 @@ func aWrongSystemInTheConfigShowsOnThatMachineOnly(wanted: RemoteSystem, found: 
     }
 }
 
+@Test func aMachineThatPrintsOnWithoutAnAnswerIsDroppedLikeASilentOne() async throws {
+    final class Endless: CommandRunner {
+        let starts = Mutex(0)
+        func run(_ executable: String, _ arguments: [String]) async throws -> String { throw CocoaError(.executableNotLoadable) }
+        func start(_ executable: String, _ arguments: [String], input: String) throws -> any RunningCommand {
+            starts.withLock { $0 += 1 }
+            return Printing()
+        }
+        struct Printing: RunningCommand {
+            var ended: Bool { false }
+            func newLines() -> [String] { ["fleet-system", "ram 4194304 16777216 17179869184"] }
+            func stop() {}
+        }
+    }
+    let runner = Endless()
+    var config = Config()
+    config.remotes = [Config.Remote(name: "Shed Box", ssh: "secret-alias")]
+    var machine: Machine?
+    await Collector(runner: runner, clock: FakeClock(until: 40), config: config).run { machine = $0.machines[1] }
+    #expect(machine?.online == false && machine?.ram == nil)
+    #expect(runner.starts.withLock { $0 } == 2)
+}
+
 /// `sshd` hands the command to the login shell in this way.
 @Test(arguments: ["/bin/sh", "/bin/dash", "/bin/bash", "/bin/zsh", "/bin/tcsh"])
 func everyLoginShellAnswersTheQuestionAndStartsTheProbe(shell: String) async throws {
