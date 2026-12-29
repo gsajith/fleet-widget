@@ -8,8 +8,6 @@ import SwiftUI
 /// just below it.
 struct MachineDrawing: View {
     let kind: Machine.Kind
-    /// What the laptop's screen shows. A made-up gradient without it.
-    var wallpaper: Image?
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -19,7 +17,7 @@ struct MachineDrawing: View {
             context.translateBy(x: (box.width - size.width * unit) / 2, y: 0)
             context.scaleBy(x: unit, y: unit)
             switch kind {
-            case .laptop: context.drawLaptop(wallpaper: wallpaper, shadow: shadow)
+            case .laptop: context.drawLaptop(shadow: shadow)
             case .desktop: context.drawTower(shadow: shadow)
             }
         }
@@ -35,7 +33,7 @@ struct MachineDrawing: View {
 
 extension GraphicsContext {
     /// A dark laptop, open, seen from the front and a little above. 640 x 377 units.
-    fileprivate func drawLaptop(wallpaper: Image?, shadow: Double) {
+    fileprivate func drawLaptop(shadow: Double) {
         drawShadow(center: CGPoint(x: 320, y: 375), width: 660, height: 44, opacity: shadow)
 
         // The lid: a black bezel in a thin metal edge that catches the light along its top.
@@ -54,7 +52,7 @@ extension GraphicsContext {
             to: Path(
                 roundedRect: screen,
                 cornerRadii: .init(topLeading: 11, bottomLeading: 2, bottomTrailing: 2, topTrailing: 11), style: .continuous))
-        glass.drawWallpaper(wallpaper, in: screen)
+        glass.drawSky(in: screen)
         fill(
             Path(
                 roundedRect: CGRect(x: 293, y: 5, width: 54, height: 16),
@@ -78,18 +76,8 @@ extension GraphicsContext {
             with: horizontal([(0, 0.1), (0.1, 0.44), (0.9, 0.44), (1, 0.1)], from: 275, to: 365))
     }
 
-    /// The wallpaper cropped to fill the screen, or the made-up one: a hazy evening sky.
-    private func drawWallpaper(_ wallpaper: Image?, in screen: CGRect) {
-        if let wallpaper {
-            let image = resolve(wallpaper)
-            let scale = max(screen.width / image.size.width, screen.height / image.size.height)
-            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-            draw(
-                image,
-                in: CGRect(
-                    x: screen.midX - size.width / 2, y: screen.midY - size.height / 2, width: size.width, height: size.height))
-            return
-        }
+    /// What the laptop's screen shows: a made-up hazy evening sky.
+    private func drawSky(in screen: CGRect) {
         let sky = Gradient(colors: [
             Color(red: 0.13, green: 0.2, blue: 0.46), Color(red: 0.42, green: 0.38, blue: 0.7),
             Color(red: 0.9, green: 0.55, blue: 0.56), Color(red: 0.99, green: 0.8, blue: 0.58),
