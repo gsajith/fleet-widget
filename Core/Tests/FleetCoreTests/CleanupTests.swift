@@ -146,7 +146,9 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     let removed = try mac.cleanUp("--remove")
     #expect(removed.status == 0, "\(removed.said)")
     #expect(removed.said.contains("Refused: dev.fleetwidget.app is the real app"))
-    #expect(removed.said.contains("Refused: \(realGroup) is the real app"))
+    // The output gets pasted in public, so the signing team is masked.
+    #expect(removed.said.contains("Refused: <team>.dev.fleetwidget.shared is the real app"))
+    #expect(!removed.said.contains("FAKETEAM00"))
     for kept in [installed, container + "/snapshot.json", widget, preferences] { #expect(mac.has(kept)) }
     #expect(try String(contentsOfFile: mac.top + "/registered", encoding: .utf8).contains(installed))
 }
@@ -286,6 +288,25 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     let removed = try mac.cleanUp("--remove")
     #expect(removed.status == 0, "\(removed.said)")
     #expect(!mac.has(container))
+}
+
+@Test func dataWrittenAgainDuringTheCleanUpIsReported() throws {
+    let mac = try Mac()
+    defer { try? FileManager.default.removeItem(atPath: mac.top) }
+    let built = mac.tree + "/build/live/FleetWidget.app"
+    try mac.app(built, id: "dev.fleetwidget.live9", group: realGroup + ".live9")
+    try mac.register(built, id: "dev.fleetwidget.live9")
+    let live = try mac.container(realGroup + ".live9")
+    // The copy writes once more as it is unregistered.
+    let stub = mac.top + "/lsregister"
+    let text = try String(contentsOfFile: stub, encoding: .utf8).replacingOccurrences(
+        of: "if [ \"$1\" = -u ]; then\n",
+        with: "if [ \"$1\" = -u ]; then\n  mkdir -p '\(live)'; echo '{}' > '\(live)/snapshot.json'\n")
+    try text.write(toFile: stub, atomically: false, encoding: .utf8)
+
+    let removed = try mac.cleanUp("--remove")
+    #expect(removed.status == 1, "\(removed.said)")
+    #expect(removed.said.contains("data: "))
 }
 
 @Test(arguments: [true, false])

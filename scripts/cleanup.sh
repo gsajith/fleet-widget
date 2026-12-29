@@ -231,7 +231,11 @@ if [ "${1:-}" = --remove ]; then
   done
   before=$found
   found=$(scan) || { echo "Cannot read what is registered with macOS." >&2; exit 2; }
-  # What was refused may be gone from the second look, such as with its registration.
+  # What was refused may be gone from the second look, such as with its registration. So may data
+  # that was written again, with the copy that named it.
+  while IFS=$tab read -r kind value; do
+    [ "$kind" != data ] || ! holds_data "$value" || found+=$'\n'"data$tab$value"
+  done <<< "$before"
   found=$(sort -u <<< "$found"$'\n'"$(grep "^refused$tab" <<< "$before" || true)")
 fi
 
@@ -239,7 +243,10 @@ left=0
 while IFS=$tab read -r kind value; do
   case $kind in
     '') ;;
-    refused) echo "Refused: $value is the real app's. It and its data are left alone." ;;
+    refused)
+      # The real app's group starts with the signing team, and this output gets pasted.
+      [[ $value != *.dev.fleetwidget.shared ]] || value="<team>.dev.fleetwidget.shared"
+      echo "Refused: $value is the real app's. It and its data are left alone." ;;
     *) echo "$kind: $value"; left=1 ;;
   esac
 done <<< "$found"
