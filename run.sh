@@ -17,11 +17,7 @@ if ! xcodebuild -project FleetWidget.xcodeproj -scheme FleetWidget -configuratio
   exit 1
 fi
 
-# The build registers its own copy with macOS. Drop that, so only the installed one provides the widget.
 built=$PWD/build/dd/Build/Products/Release/FleetWidget.app
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
-  -u "$built" > /dev/null || true
-
 if pkill -U "$UID" -x FleetWidget; then
   while pgrep -U "$UID" -xq FleetWidget; do sleep 0.1; done
 fi
@@ -29,6 +25,11 @@ installed=$HOME/Applications/FleetWidget.app
 mkdir -p "$HOME/Applications"
 rm -rf "$installed"
 ditto "$built" "$installed"
+
+# The build registers its own copy with macOS. Drop that, so only the installed one provides the
+# widget. This comes after the stop: macOS registers an app again when it was still running.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+  -u "$built" > /dev/null || true
 
 args=()
 [ "${1:-}" = demo ] && args=(--args -demo YES)
