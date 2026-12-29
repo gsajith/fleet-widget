@@ -196,15 +196,17 @@ found=$(scan) || { echo "Cannot read what is registered with macOS." >&2; exit 2
 found=$(sort -u <<< "$found")
 
 if [ "${1:-}" = --remove ]; then
-  # Processes first, then registrations, then files.
-  # Built apps go last, and stay while data is left: some copies are known only by them.
+  # Processes first, then installed copies and data. Registrations and built apps go last, and stay
+  # while data is left: some copies are known only by them.
   data_left=
-  for wanted in process registered stale installed data bundle; do
+  for wanted in process installed data registered stale bundle; do
     while IFS=$tab read -r kind value; do
       [ "$kind" = "$wanted" ] || continue
       case $kind in
         process) kill "${value%% *}" 2> /dev/null || true ;;
-        registered | stale) "$lsregister" -u "$value" > /dev/null 2>&1 || true ;;
+        registered | stale)
+          [ -n "$data_left" ] || "$lsregister" -u "$value" > /dev/null 2>&1 || true
+          ;;
         installed)
           # Open at login outlives the app, as in preview.sh. A copy without the option is stopped.
           for binary in "$value/Contents/MacOS/"*; do
