@@ -41,9 +41,9 @@ struct MachineCard: View {
             Text(machine.name).font(.headline).lineLimit(1)
             Spacer(minLength: 4)
             VStack(spacing: 5) {
-                if let percent = machine.ramPercent {
-                    row("RAM", "\(percent)%")
-                    bar(Double(percent) / 100)
+                if let ram = machine.ram {
+                    row("RAM", "\(ram.percent)%", detail: ram.amounts)
+                    bar(Double(ram.percent) / 100)
                 }
                 if let agents = machine.agents {
                     row("Agents", "\(agents)")
@@ -55,12 +55,19 @@ struct MachineCard: View {
         .accessibilityLabel(machine.sentence)
     }
 
-    private func row(_ label: String, _ value: String) -> some View {
-        HStack {
+    /// The detail is the quieter text before the value, in the smallest size macOS uses (10 pt).
+    private func row(_ label: String, _ value: String, detail: String? = nil) -> some View {
+        // The gaps are small so that "128 / 128 GB" and "100%" fit when two cards share the widget.
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text(label).foregroundStyle(.secondary)
-            Spacer()
+            Spacer(minLength: 5)
+            if let detail {
+                Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    .padding(.trailing, 5)
+            }
             Text(value).fontWeight(.semibold).monospacedDigit()
         }
+        .lineLimit(1)
         .font(.callout)
     }
 

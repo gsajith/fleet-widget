@@ -24,6 +24,6 @@ import Testing
     await Collector(runner: SystemCommandRunner(), clock: FakeClock())
         .run { snapshot, _ in snapshots.append(snapshot) }
     let mac = try #require(snapshots.first?.machines.first)
-    #expect(try (0.01...1).contains(#require(mac.ram)))
+    #expect(try (1...100).contains(#require(mac.ram).percent))
     #expect(mac.agents != nil)
 }
