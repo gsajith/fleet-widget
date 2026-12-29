@@ -60,3 +60,48 @@ private func snapshot(used: Int = 4) -> Snapshot {
     off.panel.snapshot = snapshot(used: 12)
     #expect(try await off.reaches { off.elements.contains { $0.label.contains("RAM 75 percent") } })
 }
+
+@MainActor @Test(arguments: ["Shed PC", "Attic Laptop"])
+func aRightClickOnEveryCardOffersOpenAtLoginAndQuit(card: String) async throws {
+    let off = try await opened()
+    let frame = try #require(off.frame(of: card))
+    off.click(frame, right: true)
+    let menu = try #require(off.window.openedMenu)
+    #expect(menu.items.map(\.title) == ["Open at login", "", "Quit Fleet Widget"])
+    #expect(menu.items[2].action == #selector(NSApplication.terminate))
+
+    off.window.openedMenu = nil
+    off.click(frame, keys: .control)
+    #expect(off.window.openedMenu === menu)
+}
+
+@MainActor @Test func aPlainClickOpensNoMenu() async throws {
+    let off = try await opened()
+    off.click(try #require(off.frame(of: "Shed PC")))
+    #expect(off.window.openedMenu == nil)
+}
+
+@MainActor @Test func voiceOverFindsTheMenuOnEveryCard() async throws {
+    let off = try await opened()
+    for card in ["Shed PC", "Attic Laptop"] {
+        let actions = off.elements.first { $0.label.hasPrefix(card) }?.actions
+        #expect(Set(actions ?? []) == ["Open at login", "Quit Fleet Widget"])
+    }
+}
+
+/// VoiceOver's list of actions has no checkmark, so the name says it.
+@MainActor @Test func theMenuShowsWhatMacOSReports() {
+    // Sends the action of a chosen entry.
+    _ = NSApplication.shared
+    let item = FakeLoginItem()
+    let menu = PanelMenu(openAtLogin: OpenAtLogin(item: item, defaults: UserDefaults(suiteName: "OffScreenPanel")!))
+    #expect(menu.actions == ["Open at login", "Quit Fleet Widget"])
+    #expect(menu.menu.items[0].state == .off)
+    menu.perform(action: "Open at login")
+    #expect(item.status == .on)
+    #expect(menu.actions == ["Open at login, on", "Quit Fleet Widget"])
+    #expect(menu.menu.items[0].state == .on)
+    item.status = .needsApproval
+    #expect(menu.actions == ["Allow Open at login in System Settings…", "Quit Fleet Widget"])
+    #expect(menu.menu.items[0].state == .off)
+}

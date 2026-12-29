@@ -17,17 +17,18 @@ let log = Logger(subsystem: "dev.fleetwidget.tests", category: "panel")
         // SwiftUI builds what VoiceOver reads only after a screen reader set this.
         NSApp.perform(
             NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: true as NSNumber, with: "AXEnhancedUserInterface")
-        let login = OpenAtLogin(item: NoLoginItem(), defaults: UserDefaults(suiteName: "OffScreenPanel")!)
-        panel = Panel(gear: GearMenu(openAtLogin: login), window: window)
+        let login = OpenAtLogin(item: FakeLoginItem(), defaults: UserDefaults(suiteName: "OffScreenPanel")!)
+        panel = Panel(menu: PanelMenu(openAtLogin: login), window: window)
     }
 
-    /// What VoiceOver reads on the panel, each with its place in the window.
-    var elements: [(label: String, frame: CGRect)] {
+    /// What VoiceOver reads on the panel, each with its place in the window and its actions.
+    var elements: [(label: String, frame: CGRect, actions: [String])] {
         // SwiftUI's elements answer these calls without adopting NSAccessibilityProtocol.
-        func walk(_ element: AnyObject) -> [(label: String, frame: CGRect)] {
-            var found: [(label: String, frame: CGRect)] = []
+        func walk(_ element: AnyObject) -> [(label: String, frame: CGRect, actions: [String])] {
+            var found: [(label: String, frame: CGRect, actions: [String])] = []
             if let label = element.accessibilityLabel?(), let frame = element.accessibilityFrame?() {
-                found.append((label, window.convertFromScreen(frame)))
+                let actions = element.accessibilityCustomActions?()?.map(\.name) ?? []
+                found.append((label, window.convertFromScreen(frame), actions))
             }
             return found + (element.accessibilityChildren?() ?? []).flatMap { walk($0 as AnyObject) }
         }
@@ -45,11 +46,11 @@ let log = Logger(subsystem: "dev.fleetwidget.tests", category: "panel")
         return state()
     }
 
-    func click(_ frame: CGRect) {
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+    func click(_ frame: CGRect, right: Bool = false, keys: NSEvent.ModifierFlags = []) {
+        for type in right ? [NSEvent.EventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {
             window.sendEvent(
                 NSEvent.mouseEvent(
-                    with: type, location: CGPoint(x: frame.midX, y: frame.midY), modifierFlags: [],
+                    with: type, location: CGPoint(x: frame.midX, y: frame.midY), modifierFlags: keys,
                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
                     eventNumber: 0, clickCount: 1, pressure: 1)!)
         }
@@ -68,6 +69,13 @@ let log = Logger(subsystem: "dev.fleetwidget.tests", category: "panel")
 
 final class OffScreenWindow: PanelWindow {
     var clickElsewhere: (@MainActor () -> Void)?
+    /// The menu that a click opened. It is kept in place of drawn, with its entries up to date as macOS does.
+    var openedMenu: NSMenu?
+
+    override func open(_ menu: NSMenu, at click: NSEvent, in view: NSView) {
+        menu.delegate?.menuNeedsUpdate?(menu)
+        openedMenu = menu
+    }
 
     override func setFrame(_ frame: NSRect, display: Bool) {
         let left = NSScreen.screens.map(\.frame.minX).min() ?? 0
@@ -86,10 +94,4 @@ final class OffScreenWindow: PanelWindow {
         clickElsewhere = report
         return nil
     }
-}
-
-private struct NoLoginItem: LoginItem {
-    var status: LoginItemStatus { .off }
-    func register() throws {}
-    func unregister() throws {}
 }
