@@ -37,14 +37,15 @@ public struct Collector: Sendable {
     private let config: Config
     private let problem: Config.Problem?
     private let pictures: MachinePictures?
-    private let picks: @Sendable () -> Set<String>
+    private let picks: @Sendable () -> Set<String>?
 
     /// `problem` is what is wrong with the config file. Without `pictures` no machine has its own.
-    /// `picks` gives the names that placed widgets have picked. A detected machine is contacted only while it is one.
+    /// `picks` gives the names that placed widgets have picked, or nil while macOS does not say. A detected machine is
+    /// contacted only while it is one of them.
     public init(
         runner: any CommandRunner, clock: any CollectorClock, config: Config = Config(),
         problem: Config.Problem? = nil, pictures: MachinePictures? = nil, files: MacFiles = .real,
-        picks: @escaping @Sendable () -> Set<String> = { [] }
+        picks: @escaping @Sendable () -> Set<String>? = { nil }
     ) {
         self.runner = runner
         self.clock = clock
@@ -84,8 +85,9 @@ public struct Collector: Sendable {
         }
         var pictures = pictures
         var last = earlier
-        // The picker lists what Tailscale says now. A picked machine stays while Tailscale is off, also from the last
-        // run. A saved name goes through the same check as a new one.
+        // Only an answer without it removes a detected machine: from Tailscale, or from macOS about the picks. While one
+        // of them does not answer it stays as it was last shown, also in the last run. A saved name goes through the
+        // same check as a new one.
         var detected: [Detected]?
         var known = (earlier?.detected ?? []).compactMap { Detected(name: $0.name, system: $0.system) }
         var detectAt = Date.distantPast
@@ -110,19 +112,22 @@ public struct Collector: Sendable {
                     config.detect && one.name.lowercased() != mac.name.lowercased() && !config.remotes.contains(where: one.isNamed)
                 }
                 let picks = picks()
-                let picked = known.filter { isFree($0) && picks.contains($0.name) }.map(\.name)
-                for index in remotes.indices.reversed() where remotes[index].remote.detected && !picked.contains(remotes[index].remote.name) {
-                    remotes[index].stop()
-                    remotes.remove(at: index)
-                }
-                for name in picked where !remotes.contains(where: { $0.remote.name == name }) {
+                let wanted = picks ?? Set((last?.machines ?? []).dropFirst().map(\.name))
+                let shown = known.filter { isFree($0) && wanted.contains($0.name) }
+                for name in shown.map(\.name) where !remotes.contains(where: { $0.remote.name == name }) {
                     remotes.append(
                         RemotePC(
                             Config.Remote(name: name, ssh: name, detected: true), agentNames: config.agentNames, runner: runner,
                             saved: last?.machines.dropFirst().first { $0.name == name }))
                 }
                 var machines = [mac]
-                for index in remotes.indices { machines.append(remotes[index].sample(at: takenAt)) }
+                for index in remotes.indices {
+                    let remote = remotes[index].remote
+                    if remote.detected, picks == nil || !shown.contains(where: { $0.name == remote.name }) { remotes[index].stop() }
+                    // One that no widget shows is kept here, so its figures are back when it is picked again.
+                    guard !remote.detected || shown.contains(where: { $0.name == remote.name }) else { continue }
+                    machines.append(remotes[index].sample(at: takenAt, connects: !remote.detected || picks != nil))
+                }
                 for (index, machine) in machines.enumerated() {
                     for figure in figures {
                         guard let memory = machine[keyPath: figure.path] else { continue }
@@ -137,7 +142,9 @@ public struct Collector: Sendable {
                 }
                 let copies = await pictures?.update(for: machines.map(\.name)) ?? [:]
                 for index in machines.indices { machines[index].picture = copies[machines[index].name] }
-                let snapshot = Snapshot(takenAt: takenAt, machines: machines, detected: detected?.filter(isFree))
+                // Without Tailscale the picker keeps the machines that widgets show, and a restart knows them again.
+                let snapshot = Snapshot(
+                    takenAt: takenAt, machines: machines, detected: detected?.filter(isFree) ?? (shown.isEmpty ? nil : shown))
                 last = snapshot
                 deliver(snapshot)
             }

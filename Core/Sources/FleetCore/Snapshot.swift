@@ -8,7 +8,7 @@ public struct Snapshot: Codable, Equatable, Sendable {
     /// What is wrong with the config file. Every widget shows it until the file is fixed.
     public var problem: String?
     /// The computers that Tailscale knows and the config does not name, whether a widget shows them or not.
-    /// Nil without Tailscale.
+    /// Without Tailscale only those that a widget shows, or nil.
     public var detected: [Detected]?
 
     public init(takenAt: Date, machines: [Machine], problem: String? = nil, detected: [Detected]? = nil) {

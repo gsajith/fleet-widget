@@ -30,7 +30,7 @@ let fleetPanel = Panel(menu: PanelMenu(openAtLogin: openAtLogin))
         if let link = urls.lazy.compactMap(PanelLink.init(url:)).first { fleetPanel.open(machine: link.machine) }
     }
 }
-/// The machines that placed widgets have picked. Nil until macOS has answered once.
+/// The machines that placed widgets have picked. Nil while macOS does not say.
 let picks = Mutex<Set<String>?>(nil)
 
 let appDelegate = AppDelegate()
@@ -123,19 +123,16 @@ if UserDefaults.standard.bool(forKey: "demo") || previewStamp != nil {
         runner: SystemCommandRunner(), clock: SystemClock(), config: config, problem: problem,
         pictures: MachinePictures(
             folder: .applicationSupportDirectory.appending(path: "FleetWidget/Pictures"), copies: picturesFolder),
-        picks: { picks.withLock { $0 ?? [] } })
+        picks: { picks.withLock { $0 } })
     Task {
         while true {
-            // Without an answer nothing counts as picked.
-            let widgets = (try? await WidgetCenter.shared.currentConfigurations()) ?? []
-            let names = widgets.compactMap { $0.widgetConfigurationIntent(of: ChooseMachine.self)?.machine?.id }
-            picks.withLock { $0 = Set(names) }
+            let widgets = try? await WidgetCenter.shared.currentConfigurations()
+            let names = widgets?.compactMap { $0.widgetConfigurationIntent(of: ChooseMachine.self)?.machine?.id }
+            picks.withLock { $0 = names.map(Set.init) }
             try? await Task.sleep(for: .seconds(Collector.sampleInterval))
         }
     }
     Task {
-        // A picked machine then keeps its saved figures from the first sample on. macOS may not answer at all.
-        for _ in 0..<20 where picks.withLock({ $0 == nil }) { try? await Task.sleep(for: .milliseconds(100)) }
         await collector.run(after: Snapshot(contentsOf: SnapshotFile.url)) { save($0) }
     }
 }

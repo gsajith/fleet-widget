@@ -98,7 +98,7 @@ private final class TailnetRunner: CommandRunner {
 
 /// The snapshots by the second they were taken. `picks` says what the widgets show at a second.
 private func run(
-    _ runner: TailnetRunner, config: String = "{}", saved: Snapshot? = nil, picks: @escaping @Sendable (TimeInterval) -> Set<String> = { _ in [] }
+    _ runner: TailnetRunner, config: String = "{}", saved: Snapshot? = nil, picks: @escaping @Sendable (TimeInterval) -> Set<String>? = { _ in [] }
 ) async throws -> [TimeInterval: Snapshot] {
     let clock = runner.clock
     var result: [TimeInterval: Snapshot] = [:]
@@ -198,17 +198,43 @@ private let allThree = status([shed, porch, cellar])
     let runner = TailnetRunner(clock: FakeClock(until: 70)) { $0 < 60 ? allThree : nil }
     let snapshots = try await run(runner) { _ in ["shed-pc"] }
     #expect(snapshots[70]?.machines.last?.name == "shed-pc")
-    #expect(snapshots[70]?.detected == nil)
+    // What the picker lists: the machine that a widget shows, and none of the others.
+    #expect(snapshots[70]?.detected?.map(\.name) == ["shed-pc"])
     let second = TailnetRunner(clock: FakeClock()) { _ in nil }
-    let after = try await run(second, saved: snapshots[55]) { _ in ["shed-pc"] }
+    let after = try await run(second, saved: snapshots[70]) { _ in ["shed-pc"] }
     #expect(second.hosts == ["shed-pc"])
     #expect(after[0]?.machines.last?.ram?.installedGB == 32)
+}
+
+@Test func withoutAnAnswerAboutThePicksNothingIsContactedAndNothingIsLost() async throws {
+    let runner = TailnetRunner(clock: FakeClock(until: 60)) { _ in allThree }
+    let snapshots = try await run(runner) { $0 < 10 || $0 >= 50 ? ["shed-pc"] : nil }
+    #expect(runner.stopped.withLock { $0 } == ["shed-pc"])
+    #expect(runner.hosts == ["shed-pc", "shed-pc"])
+    #expect(snapshots[45]?.machines.last?.seen()?.hasPrefix("Last seen") == true)
+    #expect(snapshots[45]?.machines.last?.ram?.installedGB == 32)
+    // A start before the first answer.
+    let second = TailnetRunner(clock: FakeClock(until: 5)) { _ in allThree }
+    let after = try await run(second, saved: snapshots[45]) { _ in nil }
+    #expect(second.hosts == [])
+    #expect(after[5]?.machines.last?.lastSeen == snapshots[45]?.machines.last?.lastSeen)
+}
+
+@Test func aMachinePickedAgainHasItsFiguresBack() async throws {
+    let runner = TailnetRunner(clock: FakeClock(until: 20)) { _ in allThree }
+    let snapshots = try await run(runner) { $0 == 10 ? [] : ["shed-pc"] }
+    #expect(snapshots[10]?.machines.count == 1)
+    #expect(snapshots[15]?.machines.last?.ram?.installedGB == 32)
 }
 
 @Test(arguments: [
     ("No ED25519 host key is known for shed-pc and you have requested strict checking.\nHost key verification failed.\n", "Trust its host key"),
     ("@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\nHost key verification failed.\n", "Its host key changed"),
     ("@       WARNING: REVOKED HOST KEY DETECTED!               @\nHost key verification failed.\n", "Its host key changed"),
+    (
+        "Received disconnect from 100.64.0.9 port 22:2: No key, host key is known for\nHost key verification failed.\n",
+        "Its host key changed"
+    ),
     ("me@shed-pc: Permission denied (publickey,password,keyboard-interactive).\n", "Needs an SSH key"),
     ("Received disconnect from 100.64.0.9 port 22:2: Too many authentication failures\n", "Needs an SSH key"),
     ("ssh: connect to host shed-pc port 22: Connection refused\n", "Turn on SSH server"),
