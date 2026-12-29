@@ -29,7 +29,7 @@ private let ram = "ram 4194304 33000000 34359738368"
 
 /// The PC on each sample after the first, which only connects.
 private func machines(_ answers: [[String]], agents: String = "") async throws -> [Machine] {
-    let config = try Config(json: Data(#"{\#(agents) "machines": [{"name": "Attic PC", "ssh": "secret-alias"}]}"#.utf8))
+    let config = try Config(json: Data(#"{\#(agents) "machines": [{"name": "Attic PC", "ssh": "secret-alias", "os": "windows"}]}"#.utf8))
     var result: [Machine] = []
     await Collector(
         runner: Printer(answers), clock: FakeClock(until: Double(answers.count) * Collector.sampleInterval), config: config
@@ -105,7 +105,7 @@ func aMissingListLeavesTheCountOutAndKeepsTheMemory(line: String) async throws {
         Machine(name: "Attic PC", kind: .desktop, online: true, agents: 3, lastSeen: FakeClock.start - 60),
     ]
     var pc: Machine?
-    let config = try Config(json: Data(#"{"machines": [{"name": "Attic PC", "ssh": "secret-alias"}]}"#.utf8))
+    let config = try Config(json: Data(#"{"machines": [{"name": "Attic PC", "ssh": "secret-alias", "os": "windows"}]}"#.utf8))
     await Collector(runner: ScriptedRunner(answers: healthy), clock: FakeClock(), config: config)
         .run(after: saved) { pc = $0.machines[1] }
     #expect(pc?.online == false)

@@ -10,7 +10,7 @@
 fleet-widget is a macOS widget with one small glass square per machine.
 
 - RAM with the last hour as a line, VRAM on a machine with its own GPU memory, and the number of open coding agent sessions.
-- It reads this Mac and your Windows PCs over SSH. Nothing is installed on them.
+- It reads this Mac, and other Macs, Linux machines and Windows PCs over SSH. Nothing is installed on them.
 - Numbers are about 5 seconds old. Click a square for a larger live panel.
 - There is no server, account or telemetry.
 
@@ -19,7 +19,7 @@ Point your coding agent at [AGENTS.md](AGENTS.md) and say "build this for me".
 ## How it works
 
 Add the widget once for each machine. It counts open Claude Code and Codex sessions. Hermes, an assistant that
-works in the background, can count as one more. There is no Linux support yet.
+works in the background, can count as one more.
 
 The line under each figure has a point per minute. It survives a restart of the app.
 Minutes without a reading, such as while the Mac sleeps, leave a gap.
@@ -46,13 +46,18 @@ under Settings, Accounts.
 3. Right-click the desktop, choose Edit Widgets, and add Fleet Widget. It shows this Mac.
 4. For another machine, add it again, right-click it, choose Edit "Fleet Widget" and pick the machine.
 
-### Add a Windows PC
+### Add another machine
 
-The PC needs Windows' own OpenSSH server, and `ssh <alias>` has to work from your Mac's terminal without
-asking for a password. By default Windows refuses the readings this app needs to a standard account over
-SSH, so the login is normally an administrator. To have agents in WSL counted, it has to be the account that
-runs them: WSL shows an account only its own distributions. An administrator's SSH session is elevated, so
-the commands this app runs inside WSL run from an elevated session.
+`ssh <alias>` has to work from your Mac's terminal without asking for a password. The app finds out by itself whether
+the machine runs Windows, macOS or Linux, and installs nothing there. The login is the account that runs your agents.
+
+- **A Mac** needs Remote Login, in System Settings, General, Sharing. Its card has no VRAM, like this Mac's.
+- **A Linux machine** needs an SSH server and `ps` from procps, which common distributions have. VRAM shows where
+  `nvidia-smi` is installed. The card draws a laptop when the machine's firmware says it is one, and else a desktop.
+- **A Windows PC** needs Windows' own OpenSSH server. By default Windows refuses the readings this app needs to a
+  standard account over SSH, so the login is normally an administrator. To have agents in WSL counted, it has to be the
+  account that runs them: WSL shows an account only its own distributions. An administrator's SSH session is elevated, so
+  the commands this app runs inside WSL run from an elevated session.
 
 1. `mkdir -p ~/Library/Application\ Support/FleetWidget`
 2. `cp config.example.json ~/Library/Application\ Support/FleetWidget/config.json`, then edit it.
@@ -64,6 +69,7 @@ the commands this app runs inside WSL run from an elevated session.
 | `thisMac.name` | Shown in place of the computer name. Optional |
 | `thisMac.hermes`, `machines[].hermes` | Text in the name or command line of that machine's Hermes process, in upper or lower case. All processes that hold it count as one agent, with what they started, so pick a text that no other process has. On a PC it is looked for in Windows, not inside WSL. Optional |
 | `machines[].ssh` | A host alias from your `~/.ssh/config`, which keeps the address and user name |
+| `machines[].os` | `windows`, `macos` or `linux`. Optional. With `windows` the app does not ask the PC first. When it is wrong, that machine's widget says so |
 | `machines[].name` | Shown on the card. Optional, the alias without it |
 | `detect` | `false` keeps the machines that Tailscale knows out of the list. Optional |
 | `agents` | The program names that count as an agent, on every machine. Optional, `["claude", "codex"]` without it |
@@ -72,12 +78,12 @@ Each name is used once: a widget remembers its machine by name, so pick the mach
 rename. When the file has a mistake, every widget says which field to fix. The file stays outside the
 checkout. Git also ignores a `local/` folder.
 
-The app keeps one SSH connection to each PC open. It sends a PowerShell script through standard input,
-which reads the PC's memory, GPU memory, free disk space and uptime every 5 seconds and its processes every 30, and
-writes nothing there. For the names of the agents it also reads Claude Code's session records and, in WSL, the
-folders that processes work in. The PC sends back only those of agents. It looks inside the WSL 2 distributions that are running and leaves a stopped one stopped. When WSL
+The app keeps one SSH connection to each machine open. It sends a script through standard input, for PowerShell on Windows
+and for `sh` on a Mac or Linux. The script reads the machine's memory, GPU memory, free disk space and uptime every 5
+seconds and its processes every 30, and writes nothing there. For the names of the agents it also reads Claude Code's
+session records and the folders that agents work in. The machine sends back only those of agents. On Windows it looks inside the WSL 2 distributions that are running and leaves a stopped one stopped. When WSL
 does not answer, the card shows no agent count. The script ends when the
-connection does, and the connection ends when the app does. A PC that gave no sample for 30 seconds
+connection does, and the connection ends when the app does. A machine that gave no sample for 30 seconds
 turns grey and says when it was last seen. The app keeps trying it, and waits at most 60 seconds after
 a failed try.
 
@@ -88,8 +94,7 @@ computers of your tailnet, by their Tailscale name. Phones and tablets are left 
 other people share with you. Pick one and the app connects to it as `ssh <name>` would.
 
 - You need key-based SSH to that machine first. `ssh <name>` in Terminal has to get in without a question. Put a
-  different user name in your `~/.ssh/config`. A Windows PC needs what is described above.
-- Only Windows PCs give numbers so far. A Mac or a Linux machine is listed and stays offline.
+  different user name in your `~/.ssh/config`. What each system needs is described above.
 - The app connects only to machines that a widget on this Mac shows, or that the config names. It opens a connection to a
   detected machine only when Tailscale was on at the last look, at most a minute ago. When you remove the
   last widget of a detected machine, the app closes its connection.

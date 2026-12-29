@@ -48,9 +48,9 @@ public struct Machine: Codable, Equatable, Sendable {
     public var lastSeen: Date?
     /// The file name of the user's own picture, a small copy in the app group folder. Nil without one.
     public var picture: String?
-    /// Free on the system's disk, in whole GB as that system counts them: 1000 MB on a Mac, 1024 on Windows.
+    /// Free on the system's disk, in whole GB as that system counts them: 1000 MB on a Mac, 1024 on Windows and Linux.
     public var diskFreeGB: Int?
-    /// The bytes Windows itself calls in use. `ram` adds what the hardware reserves, almost 1 GB. Nil on a Mac.
+    /// The bytes a remote machine itself calls in use. On Windows `ram` adds what the hardware reserves, almost 1 GB. Nil on this Mac.
     public var ramInUse: Int?
     /// Seconds since the system started, at the last sample.
     public var uptime: Int?
@@ -58,9 +58,11 @@ public struct Machine: Codable, Equatable, Sendable {
     public var fix: String?
     /// What the agents are called, one for each in the count. Never saved: `CodingKeys` leaves it out.
     public var agentNames: [String]?
+    /// What the config file has wrong about this machine. Its widget shows it, and the others go on.
+    public var problem: String?
 
     private enum CodingKeys: CodingKey {
-        case name, kind, online, ram, vram, agents, lastSeen, picture, diskFreeGB, ramInUse, uptime, fix
+        case name, kind, online, ram, vram, agents, lastSeen, picture, diskFreeGB, ramInUse, uptime, fix, problem
     }
 }
 
@@ -132,6 +134,7 @@ extension Machine {
     /// Nil while online.
     public func seen(now: Date = .now) -> String? {
         guard !online else { return nil }
+        if problem != nil { return "Check config.json" }
         if let fix { return fix }
         guard let lastSeen else { return "Not reached yet" }
         let isThisWeek = now.timeIntervalSince(lastSeen) < 6 * 24 * 60 * 60
@@ -210,7 +213,7 @@ public enum Reading: Equatable, Sendable {
             return
         }
         if let machine = machines.first(where: { $0.name == name }) {
-            self = .machine(machine)
+            self = machine.problem.map(Reading.problem) ?? .machine(machine)
         } else if snapshot?.detected?.contains(where: { $0.name == name }) == true {
             // Picked a moment ago. The app connects to it with its next sample.
             self = .machine(Machine(name: name, kind: .desktop, online: false))

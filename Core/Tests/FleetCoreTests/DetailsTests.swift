@@ -68,7 +68,7 @@ func theUptimeCountsWholeMinutes(seconds: Int, text: String) {
     var machine = Machine(
         name: "Attic PC", kind: .desktop, online: true, ram: Memory(used: 1, installed: 2), vram: Memory(used: 1, installed: 2),
         agents: 1, lastSeen: FakeClock.start, picture: "attic.png", diskFreeGB: 3, ramInUse: 4, uptime: 5, fix: "Needs an SSH key",
-        agentNames: ["shed-cam"])
+        agentNames: ["shed-cam"], problem: "A made-up problem.")
     #expect(Mirror(reflecting: machine).children.allSatisfy { "\($0.value)" != "nil" })
     let read = try JSONDecoder().decode(Machine.self, from: JSONEncoder().encode(machine))
     machine.agentNames = nil

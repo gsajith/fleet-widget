@@ -114,11 +114,11 @@ public struct Collector: Sendable {
                 let picks = picks()
                 let wanted = picks ?? Set((last?.machines ?? []).dropFirst().map(\.name))
                 let shown = known.filter { isFree($0) && wanted.contains($0.name) }
-                for name in shown.map(\.name) where !remotes.contains(where: { $0.remote.name == name }) {
+                for one in shown where !remotes.contains(where: { $0.remote.name == one.name }) {
                     remotes.append(
                         RemotePC(
-                            Config.Remote(name: name, ssh: name, detected: true), agentNames: config.agentNames, runner: runner,
-                            saved: last?.machines.dropFirst().first { $0.name == name }))
+                            Config.Remote(name: one.name, ssh: one.name, system: RemoteSystem(rawValue: one.system.lowercased()), detected: true),
+                            agentNames: config.agentNames, runner: runner, saved: last?.machines.dropFirst().first { $0.name == one.name }))
                 }
                 var machines = [mac]
                 for index in remotes.indices {

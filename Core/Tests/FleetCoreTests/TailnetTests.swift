@@ -115,7 +115,7 @@ private let allThree = status([shed, porch, cellar])
 
 @Test func noDetectedMachineIsContactedUntilAWidgetPicksIt() async throws {
     let runner = TailnetRunner(clock: FakeClock(until: 65)) { _ in allThree }
-    let snapshots = try await run(runner, config: #"{"machines": [{"name": "Attic PC", "ssh": "attic-pc"}]}"#)
+    let snapshots = try await run(runner, config: #"{"machines": [{"name": "Attic PC", "ssh": "attic-pc", "os": "windows"}]}"#)
     #expect(snapshots[65]?.detected?.map(\.name) == ["cellar-box", "porch-laptop", "shed-pc"])
     #expect(snapshots[65]?.machines.map(\.name) == ["Studio Laptop", "Attic PC"])
     #expect(runner.hosts == ["attic-pc"])
@@ -135,13 +135,20 @@ private let allThree = status([shed, porch, cellar])
 
 @Test func aPickedMachineGetsTheSameSSHOptionsAndItsNameAsOneArgument() async throws {
     let runner = TailnetRunner(clock: FakeClock()) { _ in allThree }
-    _ = try await run(runner, config: #"{"machines": [{"ssh": "attic-pc"}]}"#) { _ in ["shed-pc"] }
+    _ = try await run(runner, config: #"{"machines": [{"ssh": "attic-pc", "os": "windows"}]}"#) { _ in ["shed-pc"] }
     let starts = runner.started.withLock { $0 }
     try #require(starts.count == 2)
     // Before the last one, which is the command for the machine.
     #expect(starts[1].suffix(3).prefix(2) == ["--", "shed-pc"])
     #expect(starts[1].contains("BatchMode=yes") && starts[1].contains("StrictHostKeyChecking=yes"))
     #expect(starts[0].map { $0 == "attic-pc" ? "shed-pc" : $0 } == starts[1])
+}
+
+/// Tailscale can be wrong, so a Mac or Linux answers first.
+@Test func onlyAPickedPCGetsItsProbeWithoutAQuestion() async throws {
+    let runner = TailnetRunner(clock: FakeClock()) { _ in allThree }
+    _ = try await run(runner) { _ in ["cellar-box", "porch-laptop", "shed-pc"] }
+    #expect(runner.started.withLock { $0.map(\.last) } == [RemoteSystem.question, RemoteSystem.question, RemoteSystem.windows.command])
 }
 
 /// Also when the odd name was saved by an earlier run and a widget holds it.

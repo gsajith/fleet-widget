@@ -1,7 +1,8 @@
 import Foundation
 
-/// Reads a Windows PC over one long-lived SSH connection. The collector asks for its state on every
-/// sample. Nothing here waits, so a dead PC cannot delay another machine.
+/// Reads a remote machine over one long-lived SSH connection: a Windows PC, a Mac or a Linux machine. The collector asks for
+/// its state on every sample. Nothing here waits, so a dead machine cannot delay another one. Here is also the probe for
+/// Windows. `unixProbe` is the one for the other two.
 struct RemotePC {
     /// Without a sample for this long, the PC is offline and its connection is replaced.
     static let offlineAfter: TimeInterval = 30
@@ -164,6 +165,15 @@ struct RemotePC {
     private var uptime: Int?
     private var vram: Memory?
     private var lastSeen: Date?
+    private var kind: Machine.Kind
+    /// What the machine runs, from the config, Tailscale or its own answer. Nil while the next connection has to ask.
+    private var system: RemoteSystem?
+    /// While the open connection asks, the lines it printed.
+    private var answer: [String]?
+    /// Whether the open connection gave a sample. One that ends without may have had the wrong probe: a machine can hold two
+    /// systems, and the config can name the wrong one.
+    private var gaveSample = false
+    private var problem: String?
     /// Why the last connection failed, as what to do about it.
     private var fix: String?
 
@@ -179,12 +189,19 @@ struct RemotePC {
         diskFreeGB = saved?.diskFreeGB
         uptime = saved?.uptime
         lastSeen = saved?.lastSeen
+        kind = saved?.kind ?? .desktop
+        system = believed
     }
 
     /// `connects` is whether it may open a connection.
     mutating func sample(at now: Date, connects: Bool = true) -> Machine {
         if let connection {
-            let lines = connection.newLines()
+            var lines = connection.newLines()
+            // An answer holds no sample, so a machine that prints on without an end is dropped like a silent one.
+            if answer != nil {
+                answer! += lines
+                lines = []
+            }
             if let line = lines.last(where: { $0.hasPrefix("agents") }) {
                 sessions = openAgents(line)
                 agents = sessions?.count
@@ -194,38 +211,69 @@ struct RemotePC {
             if let line = lines.last(where: { $0.hasPrefix("vram") }) { vram = Self.gpuMemory(line) }
             if let memory = lines.compactMap(Self.memory).last {
                 (ram, ramInUse) = memory
-                // Windows counts a GB as 1024 MB.
-                if let bytes = lines.compactMap({ Self.number($0, after: "disk") }).last { diskFreeGB = bytes / 1_073_741_824 }
+                // Finder counts a GB as 1000 MB. Windows and `df` on Linux count 1024.
+                if let bytes = lines.compactMap({ Self.number($0, after: "disk") }).last {
+                    diskFreeGB = bytes / (system == .macOS ? 1_000_000_000 : 1_073_741_824)
+                }
                 if let seconds = lines.compactMap({ Self.number($0, after: "up") }).last { uptime = seconds }
                 lastSeen = now
                 fix = nil
                 heard = now
+                gaveSample = true
+                problem = nil
+                if system == .windows { kind = .desktop }
                 delay = Self.retryDelays.lowerBound
             }
-            if connection.ended || !isRecent(heard, at: now) {
+            // Only the probes for a Mac and Linux print it.
+            if let line = lines.last(where: { $0.hasPrefix("kind ") }) { kind = line == "kind laptop" ? .laptop : .desktop }
+            if let found = answer.flatMap(RemoteSystem.init(answer:)) {
+                stop()
+                if let wanted = remote.system, wanted != found, !remote.detected {
+                    problem = "\"os\" of \(remote.name) is \"\(wanted.rawValue)\", but it runs \(found.title)."
+                    retryAt = now + Self.retryDelays.upperBound
+                } else {
+                    problem = nil
+                    system = found
+                    retryAt = now
+                }
+            } else if connection.ended || !isRecent(heard, at: now) {
                 if remote.detected { fix = Self.fix(for: connection.errors) }
                 stop()
+                // The config's word stands again after a question that got no answer.
+                if !gaveSample { system = answer == nil ? nil : believed }
                 retryAt = now + delay
                 delay = min(delay * 2, Self.retryDelays.upperBound)
             }
         }
         // The second test covers a clock set back.
         if connects, connection == nil, now >= retryAt || retryAt > now + Self.retryDelays.upperBound {
-            connection = try? runner.start("/usr/bin/ssh", Self.arguments(for: remote.ssh), input: Self.probe(agentNames: agentNames, hermes: remote.hermes))
+            let input = system?.probe(agentNames: agentNames, hermes: remote.hermes) ?? ""
+            connection = try? runner.start(
+                "/usr/bin/ssh", Self.arguments(for: remote.ssh, command: system?.command ?? RemoteSystem.question), input: input)
+            answer = system == nil ? [] : nil
+            gaveSample = false
             heard = now
         }
+        // An answer serves only the connection right after it, also when that one may not open or `ssh` does not start.
+        if connection == nil, system != .windows { system = nil }
         return Machine(
-            name: remote.name, kind: .desktop, online: lastSeen.map { isRecent($0, at: now) } ?? false,
+            name: remote.name, kind: kind, online: lastSeen.map { isRecent($0, at: now) } ?? false,
             ram: ram, vram: vram, agents: agents, lastSeen: lastSeen,
             diskFreeGB: diskFreeGB, ramInUse: ramInUse, uptime: uptime, fix: fix,
-            agentNames: sessions?.map { $0.agent.pid.flatMap { [list = $0.list] in names["\(list) \($0)"] } ?? $0.agent.program.replacing(/\.exe$/, with: "") })
+            agentNames: sessions?.map { $0.agent.pid.flatMap { [list = $0.list] in names["\(list) \($0)"] } ?? $0.agent.program.replacing(/\.exe$/, with: "") },
+            problem: problem)
     }
 
     /// Ends the connection.
     mutating func stop() {
         connection?.stop()
         connection = nil
+        if system != .windows { system = nil }
     }
+
+    /// The system that is taken from the config or Tailscale without a question. Either can be wrong, and Windows would look for
+    /// the `exec` of the other command in folders that others may write to. So a Mac or Linux answers before every probe.
+    private var believed: RemoteSystem? { remote.system == .windows ? .windows : nil }
 
     /// What a person has to do before `ssh` gets in. Nil when it is something else, such as a machine that is off.
     private static func fix(for errors: String) -> String? {
@@ -243,7 +291,7 @@ struct RemotePC {
 
     /// Never asks a question, shares no connection and forwards nothing. A silent connection ends after
     /// about 15 seconds.
-    private static func arguments(for alias: String) -> [String] {
+    private static func arguments(for alias: String, command: String) -> [String] {
         let options = [
             "BatchMode=yes", "StrictHostKeyChecking=yes", "ConnectTimeout=10", "ServerAliveInterval=5",
             "ServerAliveCountMax=3", "ControlMaster=no", "ControlPath=none", "ClearAllForwardings=yes",
@@ -251,8 +299,7 @@ struct RemotePC {
         ]
         // No agent, X11 or Kerberos forwarding, and no terminal, whatever the SSH config says.
         return ["-axkT"] + options.flatMap { ["-o", $0] }
-            // The full path, because `cmd.exe` looks for a bare name in the folder of the user first.
-            + ["--", alias, #"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command -"#]
+            + ["--", alias, command]
     }
 
     /// The sessions in a line that `writeAgents` describes. Nil when one list is missing or unreadable, so
