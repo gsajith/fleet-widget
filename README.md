@@ -1,10 +1,10 @@
 # Fleet Widget
 
 A small macOS widget that shows how one of your machines is doing: its name, whether it is online, the
-number of open Claude Code and Codex sessions, its installed RAM and the share in use. Add it once for
+number of open Claude Code and Codex sessions, its installed RAM and the share in use. Hermes, an assistant that
+works in the background, can count as one more. Add the widget once for
 each machine. It reads the Mac it runs on, and Windows PCs over SSH. A PC with its own GPU memory also
-shows that as VRAM. A machine that runs Hermes, an assistant that works in the background, can show a small
-wing: filled while Hermes runs, an outline while it does not. Hermes is not in the count of sessions.
+shows that as VRAM.
 
 The line under each figure is the last hour, a point per minute. It survives a restart of the app.
 Minutes without a reading, such as while the Mac sleeps, leave a gap.
@@ -12,13 +12,6 @@ Minutes without a reading, such as while the Mac sleeps, leave a gap.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/widget-dark.png">
   <img src="docs/screenshots/widget-light.png" width="344" alt="Two widgets in demo mode, each showing a made-up machine">
-</picture>
-
-The wing with Hermes running, and not running:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hermes-dark.png">
-  <img src="docs/screenshots/hermes-light.png" width="344" alt="Two widgets in demo mode, one with a filled wing in the corner and one with its outline">
 </picture>
 
 A click on a widget opens a floating panel: a large card for that machine and a small one for each other
@@ -60,7 +53,7 @@ the commands this app runs inside WSL run from an elevated session.
 | Field | What it holds |
 |---|---|
 | `thisMac.name` | Shown in place of the computer name. Optional |
-| `thisMac.hermes`, `machines[].hermes` | Text in the name or command line of that machine's Hermes process, in upper or lower case. Any process that holds it counts as Hermes and leaves the count of sessions, with whatever it started, so pick a text that no other one has. Optional, no wing without it |
+| `thisMac.hermes`, `machines[].hermes` | Text in the name or command line of that machine's Hermes process, in upper or lower case. All processes that hold it count as one agent, with what they started, so pick a text that no other process has. On a PC it is looked for in Windows, not inside WSL. Optional |
 | `machines[].ssh` | A host alias from your `~/.ssh/config`, which keeps the address and user name |
 | `machines[].name` | Shown on the card. Optional, the alias without it |
 | `agents` | The program names that count as an agent, on every machine. Optional, `["claude", "codex"]` without it |
@@ -70,10 +63,9 @@ rename. When the file has a mistake, every widget says which field to fix. The f
 checkout. Git also ignores a `local/` folder.
 
 The app keeps one SSH connection to each PC open. It sends a PowerShell script through standard input,
-which reads the PC's memory and GPU memory about every 5 seconds and its processes about every 25, and writes
-nothing there. It looks inside the WSL 2 distributions that are running and leaves a stopped one stopped. When WSL
-does not answer, the card shows no agent count. With a `hermes` text it also looks for Hermes about every 5
-seconds, among the processes of Windows and not inside WSL, and sends back which one matched, never a command line. The script ends when the
+which reads the PC's memory and GPU memory every 5 seconds and its processes every 30, and writes nothing
+there. It looks inside the WSL 2 distributions that are running and leaves a stopped one stopped. When WSL
+does not answer, the card shows no agent count. The script ends when the
 connection does, and the connection ends when the app does. A PC that gave no sample for 30 seconds
 turns grey and says when it was last seen. The app keeps trying it, and waits at most 60 seconds after
 a failed try.

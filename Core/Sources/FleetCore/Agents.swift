@@ -23,13 +23,14 @@ func hasAncestor(_ pid: Int, in ancestors: Set<Int>, parents: [Int: Int]) -> Boo
 
 /// Counts open agent sessions in lines of process, parent and command, as `ps -axo pid=,ppid=,comm=` prints. A session is a live
 /// process with an agent's executable name, idle or not. One started by another agent process,
-/// directly or through a shell, belongs to that session and is not counted. Neither is a `hermes`
-/// process or one that it started.
+/// directly or through a shell, belongs to that session and is not counted. All `hermes`
+/// processes together, with what they started, are one agent.
 /// Returns nil when the text holds no process at all.
 func openAgents(inProcessList text: String, names: Set<String>, hermes: Set<Int> = []) -> Int? {
     let processes = processList(text)
     guard !processes.isEmpty else { return nil }
     let parents = Dictionary(processes.map { ($0.pid, $0.parent) }) { _, last in last }
     let agents = Set(processes.filter { names.contains(String($0.command.split(separator: "/").last ?? "")) }.map(\.pid))
-    return agents.subtracting(hermes).count { !hasAncestor($0, in: agents.union(hermes), parents: parents) }
+    let others = agents.subtracting(hermes).count { !hasAncestor($0, in: agents.union(hermes), parents: parents) }
+    return others + (hermes.isEmpty ? 0 : 1)
 }

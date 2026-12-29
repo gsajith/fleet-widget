@@ -59,6 +59,14 @@ private func count(_ line: String, agents: String = "") async throws -> Int? {
     #expect(try await count(line) == 0)
 }
 
+@Test func hermesIsOneAgentAndOnlyInACount() async throws {
+    let windows = "agents 4 0 System/20 4 claude.exe"
+    #expect(try await count(windows) == 1)
+    #expect(try await count(windows + "/21 4 :hermes") == 2)
+    #expect(try await count(windows + "/21 4 :hermes/22 4 :hermes/23 22 claude.exe") == 2)
+    #expect(try await count(windows + "/21 4 :hermes|") == nil)
+}
+
 @Test(arguments: [
     // WSL did not answer, the lists are missing, and one of two lists cannot be read.
     "agents", "agents ", "agents 4 0 System/20 4 claude.exe|", "agents 4 0 System/20 4 claude.exe|Zugriff verweigert",
@@ -112,8 +120,8 @@ private let powerShell: String? =
 
 /// Runs the probe in PowerShell on this Mac for some loops, with made-up processes and a `wsl.exe` that
 /// answers with `list` and `processes`, shell commands. Returns the lines with the seconds since the start,
-/// and what `wsl.exe` was asked. With a `hermes` text, two processes hold "hermes-courier": one named like an
-/// agent, which started an agent through a shell, and the probe itself.
+/// and what `wsl.exe` was asked. With a `hermes` text there are two processes of Hermes, one named like an agent
+/// that started another agent through a shell, and the probe itself holds the text too.
 private func probe(
     loops: Int = 1, virtualMachine: Bool = true, list: String = "echo Attic", processes: String = "echo '1 (init) S 0 0'; echo '7 (claude) S 1 0'; echo end", hermes: String? = nil
 ) throws -> (lines: [(at: TimeInterval, text: String)], asked: [String]) {
@@ -138,12 +146,14 @@ private func probe(
         else { Row 4 0 'System' '' 0; Row 20 4 'claude.exe' 'C:\\tools\\claude.exe' 9; Row 21 20 'codex.exe' '' 5; \
         Row 22 4 'claude.exe' 'C:\\Apps\\AnthropicClaude\\app-1\\claude.exe' 1; Row 23 4 ('odd/na|me' + [char]0xF6 + '.exe') '' 1; \
         if (\(virtualMachine ? "$true" : "$false")) { Row 24 4 'vmmemWSL' '' 1 }; \
-        if (\(hermes == nil ? "$false" : "$true")) { Row 30 4 'codex.exe' '' 2 'codex.exe run Hermes-Courier'; Row 31 30 'cmd.exe' '' 3; Row 32 31 'claude.exe' '' 4; Row $PID 4 'pwsh.exe' '' 1 'hermes-courier' } } }; \
+        if (\(hermes == nil ? "$false" : "$true")) { Row 30 4 'codex.exe' '' 2 'codex.exe run Hermes-Courier'; Row 31 30 'cmd.exe' '' 3; Row 32 31 'claude.exe' '' 4; \
+        Row 33 4 'python.exe' '' 2 'python.exe hermes-courier worker'; Row $PID 4 'pwsh.exe' '' 1 'hermes-courier only-the-probe' } } }; \
         function Get-Process { $script:left-- -gt 0 }; function Start-Sleep { };
         """
     let programFiles = "[Environment]::GetFolderPath('ProgramFiles')"
-    try #require(RemotePC.probe(hermes: hermes).contains(programFiles))
-    let script = RemotePC.probe(hermes: hermes).replacing(programFiles, with: "'\(folder.path)'")
+    let probe = RemotePC.probe(hermes: hermes)
+    try #require(probe.contains(programFiles))
+    let script = probe.replacing(programFiles, with: "'\(folder.path)'")
     let process = Process(), input = Pipe(), output = Pipe()
     process.executableURL = URL(filePath: try #require(powerShell))
     process.arguments = ["-NoProfile", "-NonInteractive", "-Command", "-"]
@@ -188,16 +198,16 @@ struct ProbeTests {
         #expect(result.asked.count == 3)
     }
 
-    /// Hermes is up with "hermes-courier" and down with a text that only the probe holds.
-    @Test func hermesOnThePCDoesNotChangeTheAgentCount() async throws {
-        let up = try probe(hermes: "hermes-courier"), down = try probe(hermes: "no-such-process")
-        #expect(up.lines.map(\.text).filter { $0.hasPrefix("hermes") } == ["hermes 1"])
-        #expect(down.lines.map(\.text).filter { $0.hasPrefix("hermes") } == ["hermes 0"])
-        let list = try #require(up.lines.last?.text)
-        #expect(try await count(list) == count(windowsList + "|1 0 init/7 1 claude"))
-        // Without the text, process 30 is an agent, and what it started belongs to it.
-        #expect(try await count(try #require(down.lines.last?.text)) == 4)
-        #expect(!list.lowercased().contains("courier"))
+    @Test func findsHermesOnThePCAndNeverItself() async throws {
+        let up = try #require(try probe(hermes: "hermes-courier").lines.last?.text)
+        #expect(up.contains("/30 4 :hermes/31 30 cmd.exe/32 31 claude.exe/33 4 :hermes/"))
+        #expect(try await count(up) == 4)
+        // The command line stays on the PC.
+        #expect(!up.lowercased().contains("courier"))
+
+        let down = try #require(try probe(hermes: "only-the-probe").lines.last?.text)
+        #expect(!down.contains(":hermes"))
+        #expect(try await count(down) == 4)
     }
 
     @Test func asksWSLNothingWhileItsVirtualMachineIsStopped() throws {
@@ -218,7 +228,7 @@ struct ProbeTests {
         let result = try probe(loops: 7)
         #expect(result.lines.count { $0.text == ram } == 7)
         #expect(result.asked.count { $0.hasPrefix("--list") } == 2)
-        #expect(RemotePC.probe().contains("Start-Sleep 4"))
+        #expect(RemotePC.probe().contains("Start-Sleep 5"))
     }
 
     @Test(arguments: [

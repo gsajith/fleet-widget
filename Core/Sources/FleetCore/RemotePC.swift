@@ -10,37 +10,25 @@ struct RemotePC {
 
     /// Runs on the PC and only reads. It first looks up the process that serves this connection, `sshd` or
     /// from OpenSSH 9.8 on `sshd-session`, and ends when that is gone: Windows does not end a command whose connection was lost.
-    /// PowerShell reads its input line by line, so this has to be one line. It waits 4 seconds and not 5, so that with
-    /// the time its reads take and the collector's own 5 seconds a change shows within 10.
-    static func probe(hermes: String? = nil) -> String {
-        let writeAgents = writeAgents(marksHermes: hermes != nil)
-        let hermes = hermes.map(hermesProbe)
-        return [
+    /// PowerShell reads its input line by line, so this has to be one line.
+    ///
+    /// `hermes` goes in as Base64, whose letters cannot end the quotes around it, so PowerShell never reads it as
+    /// code. It also keeps the text out of the probe's own command lines. The probe and the shell that `sshd`
+    /// started it from are still left out, for a text such as "powershell".
+    static func probe(hermes: String? = nil) -> String { [
         "$ProgressPreference = 'SilentlyContinue'",
         "$id = $PID",
         "do { $p = Get-CimInstance Win32_Process -Filter \"ProcessId=$id\"; $id = $p.ParentProcessId } while ($p -and $p.Name -notin 'sshd.exe', 'sshd-session.exe')",
         "$installed = [long](Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum",
         startWsl, readWsl, writeAgents,
-        hermes?.setup,
+        "$hermes = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('\(Data((hermes ?? "").utf8).base64EncodedString())'))",
+        "$own = $PID, (Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId",
         "$turn = 0",
         "while ($p -and (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue)) { $os = Get-CimInstance Win32_OperatingSystem; [Console]::Out.WriteLine(\"ram $($os.FreePhysicalMemory) $($os.TotalVisibleMemorySize) $installed\")",
         vramProbe,
-        hermes?.sample,
         "if ($turn++ % 6 -eq 0) { Write-Agents }",
-        "Start-Sleep 4 }",
-        ].compactMap { $0 }.joined(separator: "; ")
-    }
-
-    /// Prints "hermes 1" while the name or command line of a process holds the text, and else "hermes 0". The command
-    /// lines stay on the PC. The text goes in as Base64, whose letters cannot end the quotes around it, so
-    /// PowerShell never reads it as code. It also keeps the text out of the probe's own command lines. The probe
-    /// and the shell that `sshd` started it from are still left out, for a text such as "powershell".
-    private static func hermesProbe(_ text: String) -> (setup: String, sample: String) {
-        (
-            "$hermes = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('\(Data(text.utf8).base64EncodedString())')); $own = $PID, (Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId; function Test-Hermes($one) { $one.ProcessId -notin $own -and \"$($one.Name)`n$($one.CommandLine)\".IndexOf($hermes, [StringComparison]::OrdinalIgnoreCase) -ge 0 }",
-            "$all = Get-CimInstance Win32_Process -Property ProcessId, Name, CommandLine; if ($all) { $up = @($all | Where-Object { Test-Hermes $_ }).Count -gt 0; [Console]::Out.WriteLine(\"hermes $([int]$up)\") }"
-        )
-    }
+        "Start-Sleep 5 }",
+    ].joined(separator: "; ") }
 
     /// Prints used and total dedicated bytes of each adapter, or "vram" alone without any. The counters know
     /// an adapter only by its LUID, and the DirectX key holds the size for each LUID. `AdapterRAM` of
@@ -86,20 +74,20 @@ struct RemotePC {
     /// WSL starts a stopped distribution to run a command in it, so only those that WSL lists as running
     /// get one, all at once and right after the list. Without the process of WSL's virtual machine nothing
     /// runs, and WSL is not asked. A command also keeps a distribution from stopping: WSL stops an idle one
-    /// after 15 seconds. That is why the loop comes here only every sixth time, or about 25 seconds.
+    /// after 15 seconds. That is why the loop comes here only every sixth time, or 30 seconds.
     ///
     /// In WSL the states Z and X mark a process that has ended, which is no session.
     /// Windows gives a used process number out again, so a parent younger than its child is not its parent.
     /// The Claude desktop app is no session, but its file is called claude.exe too.
-    /// Hermes gets the name ":hermes", which no other process can have here.
-    private static func writeAgents(marksHermes: Bool) -> String {
-        let mark = marksHermes ? "if (Test-Hermes $_) { ':hermes' } else" : ""
-        return #"""
+    /// A process with the text of `hermes` in its name or command line is listed as ":hermes". The colon is cut from
+    /// every other name. The command line stays on the PC.
+    private static let writeAgents = #"""
         function Write-Agents { try { \#
         $all = @(Get-CimInstance Win32_Process); $made = @{}; foreach ($one in $all) { $made[$one.ProcessId] = $one.CreationDate }; \#
         $lists = @(($all | ForEach-Object { \#
         $parent = if ($made[$_.ParentProcessId] -gt $_.CreationDate) { 0 } else { $_.ParentProcessId }; \#
-        $name = \#(mark)if ($_.ExecutablePath -match '\\AnthropicClaude\\|\\WindowsApps\\Claude_') { 'desktop app' } else { $_.Name -creplace '[^A-Za-z0-9_. -]', '_' }; \#
+        $name = if ($hermes -and $_.ProcessId -notin $own -and "$($_.Name)`n$($_.CommandLine)".IndexOf($hermes, [StringComparison]::OrdinalIgnoreCase) -ge 0) { ':hermes' } \#
+        elseif ($_.ExecutablePath -match '\\AnthropicClaude\\|\\WindowsApps\\Claude_') { 'desktop app' } else { $_.Name -creplace '[^A-Za-z0-9_. -]', '_' }; \#
         "$($_.ProcessId) $parent $name" }) -join '/'); \#
         if ($all.Name -match '^vmmem(WSL)?$') { \#
         $until = (Get-Date).AddSeconds(3); \#
@@ -114,7 +102,6 @@ struct RemotePC {
         $line = 'agents ' + ($lists -join '|'); if ($line.Length -gt 32000) { throw 'long' }; \#
         [Console]::Out.WriteLine($line) } catch { [Console]::Out.WriteLine('agents') } }
         """#
-    }
 
     private let remote: Config.Remote
     private let agentNames: Set<String>
@@ -128,7 +115,6 @@ struct RemotePC {
     private var agents: Int?
     private var vram: Memory?
     private var lastSeen: Date?
-    private var hermes: Bool?
 
     /// `saved` is this PC in the last snapshot, so "last seen" survives a restart of the app.
     init(_ remote: Config.Remote, agentNames: Set<String>, runner: any CommandRunner, saved: Machine?) {
@@ -139,14 +125,11 @@ struct RemotePC {
         agents = saved?.agents
         vram = saved?.vram
         lastSeen = saved?.lastSeen
-        // Without the setting, a saved state is from an older config.
-        hermes = remote.hermes == nil ? nil : saved?.hermes
     }
 
     mutating func sample(at now: Date) -> Machine {
         if let connection {
             let lines = connection.newLines()
-            if let up = lines.compactMap(Self.hermesIsUp).last { hermes = up }
             if let line = lines.last(where: { $0.hasPrefix("agents") }) { agents = openAgents(line) }
             // The PC prints this line with every sample. One that names no adapter removes the figure.
             if let line = lines.last(where: { $0.hasPrefix("vram") }) { vram = Self.gpuMemory(line) }
@@ -170,7 +153,7 @@ struct RemotePC {
         }
         return Machine(
             name: remote.name, kind: .desktop, online: lastSeen.map { isRecent($0, at: now) } ?? false,
-            ram: ram, vram: vram, agents: agents, hermes: hermes, lastSeen: lastSeen)
+            ram: ram, vram: vram, agents: agents, lastSeen: lastSeen)
     }
 
     private func isRecent(_ date: Date, at now: Date) -> Bool {
@@ -188,11 +171,6 @@ struct RemotePC {
         // No agent, X11 or Kerberos forwarding, and no terminal, whatever the SSH config says.
         return ["-axkT"] + options.flatMap { ["-o", $0] }
             + ["--", alias, "powershell -NoProfile -NonInteractive -Command -"]
-    }
-
-    /// A line "hermes 1" or "hermes 0".
-    private static func hermesIsUp(_ line: String) -> Bool? {
-        line.wholeMatch(of: /hermes ([01])\s*/).map { $0.1 == "1" }
     }
 
     /// The sessions in a line that `writeAgents` describes. Nil when one list is missing or unreadable, so

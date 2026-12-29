@@ -44,9 +44,6 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
     remoteOffline.lastSeen = offline.lastSeen
     var remote = remoteOffline
     remote.online = true
-    var hermesStopped = pc
-    hermesStopped.name = "Shed PC"
-    hermesStopped.hermes = false
     var longAgo = remoteOffline
     longAgo.lastSeen = Date(timeIntervalSince1970: 1_780_000_000)
     var neverReached = remoteOffline
@@ -64,13 +61,12 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
     let old = Age.old(since: .now - 75), lost = Age.lost(since: Date(timeIntervalSince1970: 1_800_000_000))
     let states: [(name: String, readings: [Reading], age: Age)] = [
         ("two-machines", [.machine(laptop), .machine(pc)], .fresh),
-        ("hermes", [.machine(pc), .machine(hermesStopped)], .fresh),
         ("short-and-broken-line", [.machine(started), .machine(restarted)], .fresh),
         ("old", [.machine(laptop), .machine(pc)], old),
         ("lost", [.machine(laptop), .machine(pc)], lost),
         ("one-offline", [.machine(laptop), .machine(offline)], .fresh),
         // The clear and tinted appearances of macOS.
-        ("one-color", [.machine(laptop), .machine(offline), .machine(pc), .machine(hermesStopped)], .fresh),
+        ("one-color", [.machine(laptop), .machine(offline)], .fresh),
         ("remote-pc", [.machine(remote), .machine(remoteOffline), .machine(longAgo), .machine(neverReached)], .fresh),
         ("no-ram", [.machine(laptop), .machine(unread)], .fresh),
         ("long-name", [.machine(longName)], .fresh),
@@ -86,7 +82,7 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
     }
     for scheme in [ColorScheme.light, .dark] {
         for (name, machines) in [
-            ("panel", [laptop, pc]), ("panel-hermes", [pc, hermesStopped]), ("panel-pc", [remote, laptop]), ("panel-pc-offline", [remoteOffline, laptop, offline]),
+            ("panel", [laptop, pc]), ("panel-pc", [remote, laptop]), ("panel-pc-offline", [remoteOffline, laptop, offline]),
         ] {
             try save(panel(machines), as: name, scheme, to: folder)
         }
