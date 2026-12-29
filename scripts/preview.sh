@@ -56,6 +56,10 @@ stop_copy() {
 if [ -n "$remove" ]; then
   stop_copy
   if [ -d "$installed" ]; then
+    # Its gear may have turned on Open at login. macOS keeps that entry when only the app goes.
+    for binary in "$installed/Contents/MacOS/"*; do
+      "$binary" -removeLoginItem YES || echo "Could not remove its entry under Login Items in System Settings." >&2
+    done
     "$lsregister" -u "$installed" > /dev/null || true
     rm -rf "$installed"
   fi

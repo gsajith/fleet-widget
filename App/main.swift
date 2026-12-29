@@ -7,13 +7,16 @@ import WidgetKit
 // Launch arguments, passed after `open FleetWidget.app --args`:
 //   -demo YES              show made-up machines instead of this Mac
 //   -panel YES             open the panel at the pointer
+//   -firstRun YES          turn on Open at login in a preview copy too, as the real app's first run does
+//   -removeLoginItem YES   turn off Open at login, then quit
 //   -screenshots <folder>  draw demo widgets to PNG files, then quit
 // The preview copy always shows the made-up machines, however it is started.
 
 let log = Logger(subsystem: "dev.fleetwidget.app", category: "app")
 let app = NSApplication.shared
 
-let fleetPanel = Panel()
+let openAtLogin = OpenAtLogin(item: SystemLoginItem(), defaults: .standard)
+let fleetPanel = Panel(gear: GearMenu(openAtLogin: openAtLogin))
 
 /// Opens the panel for a click on a widget. The click starts the app when it was not running.
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -50,6 +53,25 @@ if let folder = UserDefaults.standard.string(forKey: "screenshots") {
     } catch {
         log.error("Could not save the screenshots: \(error)")
         exit(1)
+    }
+}
+
+if UserDefaults.standard.bool(forKey: "removeLoginItem") {
+    do {
+        if openAtLogin.status != .off { try SystemLoginItem().unregister() }
+        exit(0)
+    } catch {
+        log.error("Could not remove the login item: \(error)")
+        exit(1)
+    }
+}
+
+// A preview copy is a trial, so it adds itself only when asked.
+if previewStamp == nil || UserDefaults.standard.bool(forKey: "firstRun") {
+    do {
+        try openAtLogin.turnOnAtFirstRun()
+    } catch {
+        log.error("Could not turn on Open at login: \(error)")
     }
 }
 
