@@ -290,14 +290,16 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     #expect(!mac.has(container))
 }
 
-@Test func dataWrittenAgainDuringTheCleanUpIsReported() throws {
+@Test(arguments: [true, false])
+func dataWrittenDuringTheCleanUpIsReported(hadData: Bool) throws {
     let mac = try Mac()
     defer { try? FileManager.default.removeItem(atPath: mac.top) }
     let built = mac.tree + "/build/live/FleetWidget.app"
     try mac.app(built, id: "dev.fleetwidget.live9", group: realGroup + ".live9")
     try mac.register(built, id: "dev.fleetwidget.live9")
-    let live = try mac.container(realGroup + ".live9")
-    // The copy writes once more as it is unregistered.
+    let live = mac.home + "/Library/Group Containers/" + realGroup + ".live9"
+    if hadData { _ = try mac.container(realGroup + ".live9") }
+    // The copy writes as it is unregistered.
     let stub = mac.top + "/lsregister"
     let text = try String(contentsOfFile: stub, encoding: .utf8).replacingOccurrences(
         of: "if [ \"$1\" = -u ]; then\n",
@@ -307,6 +309,9 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     let removed = try mac.cleanUp("--remove")
     #expect(removed.status == 1, "\(removed.said)")
     #expect(removed.said.contains("data: "))
+    // Its built app is gone by now, and a later run still knows the copy.
+    let again = try mac.cleanUp()
+    #expect(again.said.contains("data: "), "\(again.said)")
 }
 
 @Test(arguments: [true, false])

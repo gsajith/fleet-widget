@@ -122,6 +122,7 @@ scan() {
     [[ $app == *[$'\n\t']* ]] || printf 'bundle\t%s\n' "$app"
   done < <([ ! -d "$root/build" ] || find "$root/build" -type d -name '*.app' -prune -print0)
   # preview.sh notes each stamp it builds, so a copy is still known after its build folder changed.
+  # --remove notes the name of each copy it takes apart here too.
   for path in "$root/build/"*.stamps; do
     name=${path##*/}
     # Its data may still be there after `preview --remove` took the app and the build folder.
@@ -199,6 +200,14 @@ if [ "${1:-}" = --remove ]; then
   # Processes first, then installed copies and data. Registrations and built apps go last, and stay
   # while data is left: some copies are known only by them.
   data_left=
+  # Note each copy's name, as preview.sh does, so its data is still found once its app is gone.
+  while IFS=$tab read -r kind value; do
+    [[ $kind == registered || $kind == bundle ]] || continue
+    id=$(id_of "$value")
+    [ -n "$id" ] && [ "$id" != "$real_id" ] || continue
+    mkdir -p "$root/build"
+    : >> "$root/build/${id#dev.fleetwidget.}.stamps"
+  done <<< "$found"
   for wanted in process installed data registered stale bundle; do
     while IFS=$tab read -r kind value; do
       [ "$kind" = "$wanted" ] || continue
