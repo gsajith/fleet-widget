@@ -6,12 +6,10 @@ import WidgetKit
 /// The card reaches the widget's edges, so the widget must not add margins.
 struct FleetView: View {
     let reading: Reading
-    /// For the screen of a drawn laptop.
-    var wallpaper: Image?
 
     var body: some View {
         switch reading {
-        case .machine(let machine): MachineCard(machine: machine, wallpaper: wallpaper)
+        case .machine(let machine): MachineCard(machine: machine)
         case .removed(let name): message(name, "Removed from your machines.", stamp: previewStamp)
         case .none: message("No readings yet", "Open Fleet Widget to start.")
         }
@@ -42,7 +40,6 @@ private func stamped(_ label: String, _ stamp: String?) -> String {
 /// side by side line up whatever they hold.
 struct MachineCard: View {
     let machine: Machine
-    var wallpaper: Image?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetRenderingMode) private var renderingMode
 
@@ -86,7 +83,7 @@ struct MachineCard: View {
     @ViewBuilder private var picture: some View {
         if renderingMode == .fullColor {
             // Reaches a little into the space above and below.
-            MachineDrawing(kind: machine.kind, wallpaper: wallpaper).padding(.vertical, -3)
+            MachineDrawing(kind: machine.kind).padding(.vertical, -3)
         } else {
             Image(systemName: machine.kind == .laptop ? "laptopcomputer" : "desktopcomputer")
                 .font(.system(size: 42, weight: .light))
