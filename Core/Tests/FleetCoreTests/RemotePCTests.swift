@@ -8,7 +8,7 @@ import Testing
 private final class PCRunner: CommandRunner {
     let clock: FakeClock
     let up: @Sendable (TimeInterval) -> Bool
-    /// What the PC prints for a sample.
+    /// What the PC prints for a sample, one or more lines.
     let line: String
     /// An SSH that hangs without a word, in place of one that fails at once.
     let hangs: Bool
@@ -36,7 +36,7 @@ private final class PCRunner: CommandRunner {
     private final class Connection: RunningCommand {
         let pc: PCRunner
         init(pc: PCRunner) { self.pc = pc }
-        func newLines() -> [String] { pc.up(pc.seconds) ? [pc.line] : [] }
+        func newLines() -> [String] { pc.up(pc.seconds) ? pc.line.components(separatedBy: "\n") : [] }
         var ended: Bool { !pc.hangs && !pc.up(pc.seconds) }
         func stop() { pc.stops.withLock { $0 += 1 } }
     }
@@ -214,6 +214,56 @@ func aGarbledLineIsNoSample(line: String) async {
     clock.advance(by: 60)
     let answered = await run(PCRunner(clock: clock) { _ in true }, saved: saved)[65]
     #expect(answered?.machines[1].ram?.history == [0.875])
+}
+
+private func pcAfterOneSample(_ lines: String, saved: Snapshot? = nil) async -> Machine? {
+    await run(PCRunner(clock: FakeClock(until: 5), line: lines) { _ in true }, saved: saved)[5]?.machines[1]
+}
+
+/// 16 GB, more than the 4 GB where Windows' older figure ends.
+private let gpu = "vram 12884901888 17179869184"
+
+@Test func thePCShowsTheMemoryOfItsGPU() async throws {
+    let machine = try #require(await pcAfterOneSample("ram 4194304 33000000 34359738368\n\(gpu)"))
+    #expect(machine.vram?.used == 12_884_901_888)
+    #expect(machine.vram?.installedGB == 16)
+    #expect(machine.vram?.percent == 75)
+    #expect(machine.ram?.percent == 88)
+}
+
+@Test(arguments: ["vram 104857600 536000000 12884901888 17179869184", "vram 12884901888 17179869184 6000000000 8589934592"])
+func theAdapterWithTheMostMemoryCounts(line: String) async {
+    let machine = await pcAfterOneSample("ram 4194304 33000000 34359738368\n\(line)")
+    #expect(machine?.vram?.used == 12_884_901_888)
+    #expect(machine?.vram?.installed == 17_179_869_184)
+}
+
+/// The third is a GPU that shares the RAM and calls 128 MB of it its own.
+@Test(arguments: ["vram", "vram ", "vram 1000 134217728", "vram 0 0", "vram 5", "vram x y", "vram 1 2 3", "vram -1 17179869184"])
+func withoutGPUMemoryTheFigureIsAbsentAndRAMStays(line: String) async throws {
+    let before = await run(PCRunner(clock: FakeClock(), line: gpu) { _ in true })[0]
+    var saved = try #require(before)
+    saved.machines[1].vram = Memory(used: 1, installed: 17_179_869_184)
+    let machine = await pcAfterOneSample("ram 4194304 33000000 34359738368\n\(line)", saved: saved)
+    #expect(machine?.vram == nil)
+    #expect(machine?.ram?.percent == 88)
+    #expect(machine?.online == true)
+}
+
+@Test func aFullGPUKeepsItsFigure() async {
+    let machine = await pcAfterOneSample("ram 4194304 33000000 34359738368\nvram 17179869185 17179869184")
+    #expect(machine?.vram?.percent == 100)
+}
+
+@Test func theLastHourOfVRAMIsKeptThroughARestart() async {
+    let ram = "ram 4194304 33000000 34359738368"
+    let first = await run(PCRunner(clock: FakeClock(until: 65), line: "\(ram)\n\(gpu)") { _ in true })
+    #expect(first[65]?.machines[1].vram?.history == [0.75, 0.75])
+    let clock = FakeClock(until: 185)
+    clock.advance(by: 180)
+    let second = await run(PCRunner(clock: clock, line: "\(ram)\nvram 4294967296 17179869184") { _ in true }, saved: first[65])
+    #expect(second[185]?.machines[1].vram?.history == [0.75, 0.75, nil, 0.25])
+    #expect(second[185]?.machines[1].ram?.history == [0.875, 0.875, nil, 0.875])
 }
 
 @Test func theProbeKnowsBothNamesOfTheProcessThatServesAConnection() {
