@@ -13,7 +13,7 @@ import Testing
         machines: [
             Machine(
                 name: "Studio Laptop", kind: .laptop, online: true,
-                ram: Memory(used: 7_000_000_001, installed: 17_179_869_184, history: [0.25, 0.41]),
+                ram: Memory(used: 7_000_000_001, installed: 17_179_869_184, history: [0.25, nil, 0.41]),
                 vram: Memory(used: 3_000_000_001, installed: 8_589_934_592), agents: nil)
         ])
     try saved.write(to: url)
@@ -27,18 +27,29 @@ import Testing
     var machine = Machine(
         name: "Studio Laptop", kind: .laptop, online: true,
         ram: Memory(used: 42_600_000_000, installed: 68_719_476_736), agents: 3)
-    #expect(machine.sentence == "Studio Laptop, online, RAM 62 percent of 64 gigabytes, 3 agents")
+    #expect(machine.sentence() == "Studio Laptop, online, RAM 62 percent of 64 gigabytes, 3 agents")
     machine.vram = Memory(used: 12_200_000_000, installed: 17_179_869_184)
     #expect(
-        machine.sentence
+        machine.sentence()
             == "Studio Laptop, online, RAM 62 percent of 64 gigabytes, VRAM 71 percent of 16 gigabytes, 3 agents")
     machine.agents = 1
     machine.ram = nil
     machine.vram = nil
-    #expect(machine.sentence == "Studio Laptop, online, 1 agent")
+    #expect(machine.sentence() == "Studio Laptop, online, 1 agent")
     machine.agents = nil
     machine.online = false
-    #expect(machine.sentence == "Studio Laptop, offline")
+    #expect(machine.sentence() == "Studio Laptop, offline")
+}
+
+@Test func aLostMachineIsNotSpokenAsOnline() {
+    let machine = Machine(
+        name: "Studio Laptop", kind: .laptop, online: true,
+        ram: Memory(used: 42_600_000_000, installed: 68_719_476_736), agents: 3)
+    let time = FakeClock.start
+    let old = machine.sentence(.old(since: time)), lost = machine.sentence(.lost(since: time))
+    #expect(old.hasPrefix("Studio Laptop, online, updated "))
+    #expect(lost.hasPrefix("Studio Laptop, last seen "))
+    #expect(lost.hasSuffix(", RAM 62 percent of 64 gigabytes, 3 agents"))
 }
 
 @Test func theSizesLineNamesTheInstalledMemory() {

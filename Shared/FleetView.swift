@@ -6,10 +6,11 @@ import WidgetKit
 /// The card reaches the widget's edges, so the widget must not add margins.
 struct FleetView: View {
     let reading: Reading
+    var age = Age.fresh
 
     var body: some View {
         switch reading {
-        case .machine(let machine): MachineCard(machine: machine)
+        case .machine(let machine): MachineCard(machine: machine, age: age)
         case .removed(let name): message(name, "Removed from your machines.", stamp: previewStamp)
         case .none: message("No readings yet", "Open Fleet Widget to start.")
         }
@@ -41,12 +42,13 @@ private func stamped(_ label: String, _ stamp: String?) -> String {
 struct MachineCard: View {
     let machine: Machine
     var size = CardSize.square
+    var age = Age.fresh
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            picture.frame(maxWidth: .infinity, maxHeight: .infinity)
+            picture.frame(maxWidth: .infinity, maxHeight: .infinity).grey(lost)
             HStack(spacing: 6) {
                 Text(machine.name).font(size.name).fontWeight(.semibold).tracking(-0.25).minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
@@ -60,14 +62,17 @@ struct MachineCard: View {
             }
             .foregroundStyle(strong)
             .frame(height: size.nameHeight)
+            .grey(lost)
             .padding(.top, size.pictureGap)
-            Text(machine.sizes ?? "").font(size.label).fontWeight(.medium).foregroundStyle(quiet)
+            detail.font(size.label).fontWeight(.medium).foregroundStyle(quiet)
                 .frame(height: size.labelHeight)
                 .padding(.top, size.nameGap)
             HStack(spacing: size.columnGap) {
                 if let ram = machine.ram { column("RAM", ram) }
                 if let vram = machine.vram { column("VRAM", vram) }
             }
+            .frame(height: size.figureHeight + size.lineGap + size.lineHeight)
+            .grey(lost)
             .padding(.top, size.figureGap)
         }
         .lineLimit(1)
@@ -75,7 +80,7 @@ struct MachineCard: View {
         .overlay(alignment: .topLeading) { status.padding(size.margin) }
         .background { CardGlass() }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(stamped(machine.sentence, previewStamp))
+        .accessibilityLabel(stamped(machine.sentence(age), previewStamp))
     }
 
     /// The clear and tinted appearances of macOS draw everything in one color, which would turn the
@@ -90,11 +95,23 @@ struct MachineCard: View {
         }
     }
 
+    /// The quiet line under the name: the installed sizes, or how old the numbers are.
+    private var detail: Text {
+        switch age {
+        case .fresh: Text(machine.sizes ?? "")
+        // Counts on by itself.
+        case .old(let since): Text("Updated \(Text(.currentDate, format: .reference(to: since, maxFieldCount: 1)))")
+        case .lost(let since): Text("Last seen \(Age.time(since))")
+        }
+    }
+
+    private var lost: Bool { if case .lost = age { true } else { false } }
+
     /// A filled dot while online and a ring while offline. The shape has to tell them apart, because
     /// the clear and tinted appearances of macOS draw everything in one color.
     private var status: some View {
         ZStack {
-            if machine.online {
+            if machine.online && !lost {
                 Circle().fill(.white.opacity(0.9))
                 Circle().fill(Color(red: 0.36, green: 0.8, blue: 0.52)).padding(1.25)
             } else {
@@ -155,6 +172,14 @@ enum CardSize {
     var columnGap: CGFloat { pick(8, 20) }
 }
 
+extension View {
+    /// What a lost machine still shows, without color and faded as one picture so that nothing shows through. The line
+    /// that says when it was last seen keeps its color.
+    @ViewBuilder fileprivate func grey(_ lost: Bool) -> some View {
+        if lost { compositingGroup().saturation(0).opacity(0.5) } else { self }
+    }
+}
+
 /// The light on a card's glass: faint from the top, with a fine rim that is brightest along the top
 /// and bottom edges.
 struct CardGlass: View {
@@ -188,44 +213,55 @@ struct CardGlass: View {
     }
 }
 
-/// A line through the points that ends in a dot. It fills its height, but a change of under 6
-/// points of a hundred stays small. Fewer than two points draw a flat line.
+/// A line through the points that ends in a dot. Its width is an hour, so a shorter history starts
+/// further right, and minutes without a sample leave a gap. It fills its height, but a change of under
+/// 6 points of a hundred stays small. Without any points it is flat.
 private struct Sparkline: View {
-    let points: [Double]
+    let points: [Double?]
     let color: Color
     let size: CardSize
 
-    init(points: [Double], color: Color, size: CardSize) {
-        self.points = points.count > 1 ? points : [0, 0]
+    init(points: [Double?], color: Color, size: CardSize) {
+        self.points = points.isEmpty ? Array(repeating: 0, count: Memory.historyMinutes) : points
         self.color = color
         self.size = size
     }
 
     var body: some View {
         GeometryReader { box in
-            let places = places(in: box.size)
+            let stretches = stretches(in: box.size)
             Path { path in
-                path.move(to: places[0])
-                for (from, to) in zip(places, places.dropFirst()) {
-                    path.addQuadCurve(to: CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2), control: from)
+                for places in stretches {
+                    path.move(to: places[0])
+                    for (from, to) in zip(places, places.dropFirst()) {
+                        path.addQuadCurve(to: CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2), control: from)
+                    }
+                    path.addLine(to: places[places.count - 1])
                 }
-                path.addLine(to: places[places.count - 1])
             }
             .stroke(
                 .linearGradient(colors: [color.opacity(0.35), color], startPoint: .leading, endPoint: .trailing),
                 style: StrokeStyle(lineWidth: size.lineWidth, lineCap: .round, lineJoin: .round))
-            Circle().fill(color).frame(width: size.lineDot, height: size.lineDot).position(places[places.count - 1])
+            if let end = stretches.last?.last {
+                Circle().fill(color).frame(width: size.lineDot, height: size.lineDot).position(end)
+            }
         }
         .frame(height: size.lineHeight)
     }
 
-    private func places(in box: CGSize) -> [CGPoint] {
-        let low = points.min()!, span = max(points.max()! - low, 0.06)
-        return points.indices.map { index in
-            CGPoint(
-                x: (box.width - size.lineDot / 2 - 0.25) * Double(index) / Double(points.count - 1),
-                y: 2 + (box.height - 4) * (1 - (points[index] - low) / span))
+    /// The places of the points, split where minutes are missing.
+    private func stretches(in box: CGSize) -> [[CGPoint]] {
+        let known = points.compactMap { $0 }
+        let low = known.min() ?? 0, span = max((known.max() ?? 0) - low, 0.06)
+        let missing = Memory.historyMinutes - points.count
+        let places = points.enumerated().map { index, point in
+            point.map {
+                CGPoint(
+                    x: (box.width - size.lineDot / 2 - 0.25) * Double(missing + index) / Double(Memory.historyMinutes - 1),
+                    y: 2 + (box.height - 4) * (1 - ($0 - low) / span))
+            }
         }
+        return places.split(separator: nil).map { $0.compactMap { $0 } }
     }
 }
 
