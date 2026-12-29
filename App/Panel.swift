@@ -21,10 +21,15 @@ private let growCurve = Animation.smooth(duration: growTime)
     private var place: (point: CGPoint, screen: CGRect)?
     private var machine: String?
     private var clicks: Any?
+    private let gear: GearMenu
 
-    init() {
-        window.contentView = NSHostingView(rootView: PanelView(content: content) { [weak self] in self?.enlarge($0) })
+    init(gear: GearMenu) {
+        self.gear = gear
+        window.contentView = NSHostingView(
+            rootView: PanelView(content: content) { [weak self] in self?.enlarge($0) } openMenu: { [weak self] in self?.openMenu() })
         window.onEscape = { [weak self] in self?.close() }
+        window.shortcuts = gear.menu
+        gear.onLeave = { [weak self] in self?.close() }
         // Never drawn: the name VoiceOver gives the panel.
         window.title = "Fleet Widget"
         window.level = .floating
@@ -81,6 +86,13 @@ private let growCurve = Animation.smooth(duration: growTime)
         withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : growCurve) { draw() }
     }
 
+    /// Under the gear, with their right edges in line. The keyboard opens it there too.
+    private func openMenu() {
+        guard let view = window.contentView, let card = content.layout.cards.first else { return }
+        let corner = CGPoint(x: content.corner.x + card.maxX - 14 - gear.menu.size.width, y: content.corner.y + 44)
+        gear.menu.popUp(positioning: nil, at: corner, in: view)
+    }
+
     private func close() {
         guard place != nil else { return }
         place = nil
@@ -101,8 +113,13 @@ private let growCurve = Animation.smooth(duration: growTime)
 /// A window without a title bar refuses the keyboard, and Escape needs it.
 private final class PanelWindow: NSPanel {
     var onEscape = {}
+    /// The menu whose shortcuts work while the panel has the keyboard. The app has no menu bar.
+    var shortcuts: NSMenu?
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { onEscape() }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        super.performKeyEquivalent(with: event) || shortcuts?.performKeyEquivalent(with: event) == true
+    }
 }
 
 /// What the panel draws. Points count from the window's top left corner.
@@ -118,12 +135,13 @@ private final class PanelWindow: NSPanel {
 private struct PanelView: View {
     let content: PanelContent
     let enlarge: (Machine) -> Void
+    let openMenu: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // With Reduce Motion the cards stay in their places and only fade.
         let start = content.isOpen || reduceMotion ? nil : CGPoint(x: content.start.x - content.corner.x, y: content.start.y - content.corner.y)
-        PanelCards(machines: content.machines, layout: content.layout, start: start, shown: content.isOpen ? 1 : 0, enlarge: enlarge) { Glass() }
+        PanelCards(machines: content.machines, layout: content.layout, start: start, shown: content.isOpen ? 1 : 0, enlarge: enlarge, openMenu: openMenu) { Glass() }
             .offset(x: content.corner.x, y: content.corner.y)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -138,6 +156,7 @@ struct PanelCards<Backing: View>: View {
     var start: CGPoint?
     var shown = 1.0
     var enlarge: (Machine) -> Void = { _ in }
+    var openMenu: () -> Void = {}
     @ViewBuilder let glass: () -> Backing
 
     var body: some View {
@@ -149,6 +168,7 @@ struct PanelCards<Backing: View>: View {
                     frame: start.map { CGRect(origin: $0, size: CGSize(width: PanelLayout.square, height: PanelLayout.square)) } ?? place,
                     // The first card is there at once and the others come out from behind it.
                     shown: index == 0 ? shown * 3 : shown,
+                    openMenu: openMenu,
                     glass: glass)
                     .overlay {
                         if index > 0 {
@@ -172,6 +192,7 @@ private struct GrowingCard<Backing: View>: View, @MainActor Animatable {
     let machine: Machine
     var frame: CGRect
     var shown: Double
+    let openMenu: () -> Void
     @ViewBuilder let glass: () -> Backing
 
     var animatableData: AnimatablePair<CGRect.AnimatableData, Double> {
@@ -195,6 +216,7 @@ private struct GrowingCard<Backing: View>: View, @MainActor Animatable {
             if growth > 0 {
                 MachineCard(machine: machine, size: .large, lit: false)
                     .frame(width: PanelLayout.large.width, height: PanelLayout.large.height)
+                    .overlay(alignment: .topTrailing) { GearButton(action: openMenu) }
                     .scaleEffect(frame.width / PanelLayout.large.width, anchor: .topLeading)
                     .opacity(min(growth, 1))
             }
@@ -205,6 +227,27 @@ private struct GrowingCard<Backing: View>: View, @MainActor Animatable {
         .background { glass() }
         .opacity(min(shown, 1))
         .position(x: frame.midX, y: frame.midY)
+    }
+}
+
+/// Sits across from the online dot, on the same line, and is as quiet as the card's labels.
+private struct GearButton: View {
+    let action: () -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "gearshape")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(scheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
+                .frame(width: 32, height: 32)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(",")
+        .accessibilityLabel("Settings")
+        .padding(.top, 9)
+        .padding(.trailing, 11)
     }
 }
 

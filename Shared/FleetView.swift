@@ -83,9 +83,9 @@ struct MachineCard: View {
         .overlay(alignment: .topLeading) { status.padding(size.margin) }
         .overlay(alignment: .topTrailing) {
             if let running = machine.hermes {
-                // Level with the dot in the other corner.
+                // Level with the dot in the other corner. On the large card the panel's gear has the corner itself.
                 HermesIcon(running: running).scaleEffect(size.icon).frame(width: 15 * size.icon, height: size.dot)
-                    .foregroundStyle(strong).grey(away).padding(size.margin)
+                    .foregroundStyle(strong).grey(away).padding(size.margin).padding(.trailing, size.gear)
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -177,6 +177,8 @@ enum CardSize {
     var icon: CGFloat { pick(1, 1.6) }
     var margin: CGFloat { pick(14, 20) }
     var dot: CGFloat { pick(7, 10) }
+    /// The room beside the margin that the panel's gear and its click area take on the large card.
+    var gear: CGFloat { pick(0, 26) }
     /// The square's picture reaches a little into the space above and below.
     var pictureInset: CGFloat { pick(-3, 18) }
     var pictureGap: CGFloat { pick(10, 14) }
