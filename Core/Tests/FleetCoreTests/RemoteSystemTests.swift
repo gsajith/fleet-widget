@@ -142,17 +142,16 @@ func aRestartIntoTheOtherSystemIsNoticed(os: String?) async throws {
     for (system, lines) in answers {
         #expect(RemoteSystem(answer: ["Welcome!"] + lines.map { $0 + "\r" } + [""]) == system)
     }
-    // PowerShell, and the shell of Git for Windows.
+    // PowerShell.
     #expect(RemoteSystem(answer: ["fleet-system", "~", "/*"]) == .windows)
-    #expect(RemoteSystem(answer: ["fleet-system /c/Users/me /bin /cmd /dev /etc /mingw64 /proc /tmp /usr"]) == .windows)
     for lines in [[], ["fleet-system"], ["fleet-system", "~"], ["~ /*"], ["/proc /sys"], ["~", "/*", "fleet-system"]] {
         #expect(RemoteSystem(answer: lines) == nil)
     }
 }
 
-/// Only a PC gets the command `powershell`. The last one may not list the top of its disk.
+/// Only a PC gets the command for PowerShell. The third may not list the top of its disk, and the last is Git Bash on Windows.
 @Test func aSystemThatIsNeitherOfTheThreeGetsNoProbe() {
-    for answer in ["fleet-system /home/me /bin /bsd /etc /home /usr", "fleet-system /home/me /bin /proc /usr", "fleet-system /home/me /*"] {
+    for answer in ["fleet-system /home/me /bin /bsd /etc /home /usr", "fleet-system /home/me /bin /proc /usr", "fleet-system /home/me /*", "fleet-system /c/Users/me /bin /cmd /dev /etc /mingw64 /proc /usr"] {
         #expect(RemoteSystem(answer: [answer]) == nil)
     }
 }

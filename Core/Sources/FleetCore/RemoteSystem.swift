@@ -13,8 +13,10 @@ enum RemoteSystem: String, CaseIterable, Sendable {
     }
 
     /// The remote command that takes the probe on its input. `exec` leaves no login shell waiting, whichever it is.
+    /// PowerShell gets its full path, because `cmd.exe` looks for a bare name in the folder of the user first.
     var command: String {
-        self == .windows ? "powershell -NoProfile -NonInteractive -Command -" : "exec /bin/sh"
+        self == .windows
+            ? #"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command -"# : "exec /bin/sh"
     }
 
     func probe(agentNames: Set<String>, hermes: String?) -> String {
@@ -29,13 +31,13 @@ enum RemoteSystem: String, CaseIterable, Sendable {
     static let question = "echo \(mark) ~ /*"
     private static let mark = "fleet-system"
 
-    /// Nil for an answer that breaks off and for any other system, which then gets no probe. The shell of Git for Windows has
-    /// "/mingw64".
+    /// Nil for an answer that breaks off and for any other system, which then gets no probe. So does Windows
+    /// with a Unix shell, where PowerShell could not be started this way.
     init?(answer lines: [String]) {
         let words = lines.flatMap { $0.split(whereSeparator: \.isWhitespace) }
         guard let start = words.firstIndex(where: { $0 == Self.mark }) else { return nil }
         let found = words[(start + 1)...]
-        if found.starts(with: ["~", "/*"]) || found.contains("/mingw64") {
+        if found.starts(with: ["~", "/*"]) {
             self = .windows
         } else if found.contains("/System") {
             self = .macOS
