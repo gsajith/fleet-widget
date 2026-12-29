@@ -107,7 +107,7 @@ private let agentLines = #"""
         keep[1] = 1; keep[ENVIRON["own"]] = 1
         for (i = 1; i <= last; i++) {
           pid = order[i]
-          if (pid in is_hermes && !started_by_own(pid)) program[pid] = ":hermes"
+          if (pid in is_hermes && !started_by_own(pid)) marked[pid] = 1
           else if (program[pid] in names) agents = agents " " pid
           else continue
           for (; pid in parent && !(pid in keep); pid = parent[pid]) keep[pid] = 1
@@ -115,7 +115,8 @@ private let agentLines = #"""
         for (i = 1; i <= last; i++) {
           pid = order[i]; name = program[pid]
           if (!(pid in keep)) continue
-          if (name != ":hermes") { gsub(/[\200-\277]/, "", name); gsub(/[^A-Za-z0-9_. -]/, "_", name) }
+          gsub(/[\200-\277]/, "", name); gsub(/[^A-Za-z0-9_. -]/, "_", name)
+          if (pid in marked) name = ":hermes"
           list = list (list == "" ? "" : "/") pid " " parent[pid] " " name
         }
         if (length(list) <= 32000) print list "|" agents

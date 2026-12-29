@@ -226,6 +226,12 @@ func eachAgentOnAMacIsNamedByItsRecordAndElseItsFolder(shell: String) async thro
     #expect(try await machine(down, .linux).agentNames == ["claude", "codex"])
 }
 
+/// The colon marks only what the probe itself found.
+@Test func aProgramCalledLikeTheMarkIsNotHermes() async throws {
+    let list = ps("1 0 S init\n20 1 S :hermes\n21 20 S claude")
+    #expect(try await machine(try probe(.linux, files: linux(ps: list)), .linux).agentNames == ["claude"])
+}
+
 /// Rather than a count that is too low.
 @Test func aListThatCannotBeReadLeavesTheCountOutAndKeepsTheMemory() async throws {
     let none = "#!/bin/sh\nexit 1", noArguments = "#!/bin/sh\ncase \"$*\" in *comm=*) printf '%s\\n' '\(processes)';; *) exit 1;; esac"
