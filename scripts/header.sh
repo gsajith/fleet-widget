@@ -9,6 +9,11 @@ photo=${1:-}
 [ -z "$photo" ] || photo=$(realpath "$photo")
 cd "$(dirname "$0")/.."
 if [ -z "$photo" ] && [ -f local/header-pc.png ]; then photo=$PWD/local/header-pc.png; fi
+# The app would draw the PC in place of a file that is no picture.
+if [ -n "$photo" ] && ! sips -g pixelWidth "$photo" 2> /dev/null | grep -q 'pixelWidth: [1-9]'; then
+  echo "$photo is not a picture." >&2
+  exit 1
+fi
 chrome=${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}
 [ -x "$chrome" ] || { echo "Google Chrome is missing. Name another Chromium in CHROME." >&2; exit 1; }
 
@@ -45,10 +50,11 @@ fi
 
 draw() { # <file> <width> <height> <query>
   rm -f "docs/$1"
+  # Chrome can fail while it closes, after it wrote the picture, so the picture decides.
   "$chrome" --headless --no-first-run --user-data-dir="$profile" --hide-scrollbars \
     --force-device-scale-factor=1 --default-background-color=00000000 --window-size="$2,$3" \
-    --screenshot="$PWD/docs/$1" "file://$PWD/scripts/header.html?$4" >> build/header.log 2>&1
-  [ -s "docs/$1" ] || { echo "Chrome did not draw docs/$1. See build/header.log." >&2; exit 1; }
+    --screenshot="$PWD/docs/$1" "file://$PWD/scripts/header.html?$4" >> build/header.log 2>&1 || true
+  sips -g pixelWidth "docs/$1" 2> /dev/null | grep -q "pixelWidth: $2\$" || { echo "Chrome did not draw docs/$1. See build/header.log." >&2; exit 1; }
   echo "docs/$1"
 }
 
