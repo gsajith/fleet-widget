@@ -13,7 +13,7 @@ import Testing
         machines: [
             Machine(
                 name: "Studio Laptop", kind: .laptop, online: true,
-                ram: Memory(used: 7_000_000_001, installed: 17_179_869_184),
+                ram: Memory(used: 7_000_000_001, installed: 17_179_869_184, history: [0.25, 0.41]),
                 vram: Memory(used: 3_000_000_001, installed: 8_589_934_592), agents: nil)
         ])
     try saved.write(to: url)
@@ -39,4 +39,15 @@ import Testing
     machine.agents = nil
     machine.online = false
     #expect(machine.sentence == "Studio Laptop, offline")
+}
+
+@Test func theSizesLineNamesTheInstalledMemory() {
+    var machine = Machine(
+        name: "Attic PC", kind: .desktop, online: true,
+        ram: Memory(used: 1, installed: 34_359_738_368), vram: Memory(used: 1, installed: 17_179_869_184))
+    #expect(machine.sizes == "32 GB · 16 GB VRAM")
+    machine.vram = nil
+    #expect(machine.sizes == "32 GB")
+    machine.ram = nil
+    #expect(machine.sizes == nil)
 }

@@ -24,7 +24,7 @@ public struct Snapshot: Codable, Equatable, Sendable {
     }
 }
 
-/// One machine's latest sample. A figure that could not be read is nil, and its row is left out.
+/// One machine's latest sample. A figure that could not be read is nil, and the card leaves it out.
 public struct Machine: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable { case laptop, desktop }
 
@@ -38,11 +38,13 @@ public struct Machine: Codable, Equatable, Sendable {
     public var agents: Int?
 }
 
-/// Used and installed memory in bytes. Every figure on the card is made from these two.
+/// Used and installed memory in bytes. The card's percentage and size are made from these two.
 public struct Memory: Codable, Equatable, Sendable {
     public var used: Int
     /// Never 0.
     public var installed: Int
+    /// The part in use over the last hour, 0 to 1, oldest first. Nil while nothing records it.
+    public var history: [Double]?
 
     /// Used over installed, as whole percent.
     public var percent: Int { Int((Double(used) / Double(installed) * 100).rounded()) }
@@ -64,6 +66,12 @@ extension Machine {
         .compactMap { $0 }
         .joined(separator: ", ")
     }
+
+    /// The installed sizes, as the card's quiet line. Nil when no memory could be read.
+    public var sizes: String? {
+        let parts = [ram.map { "\($0.installedGB) GB" }, vram.map { "\($0.installedGB) GB VRAM" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 }
 
 extension Snapshot {
@@ -74,11 +82,22 @@ extension Snapshot {
             machines: [
                 Machine(
                     name: "Studio Laptop", kind: .laptop, online: true,
-                    ram: Memory(used: 42_600_000_000, installed: 64 * 1_073_741_824), agents: 4),
+                    ram: Memory(used: 42_600_000_000, installed: 64 * 1_073_741_824, history: demoHour(endsAt: 0.62)),
+                    agents: 4),
                 Machine(
                     name: "Attic PC", kind: .desktop, online: true,
-                    ram: Memory(used: 13_100_000_000, installed: 32 * 1_073_741_824),
-                    vram: Memory(used: 12_200_000_000, installed: 16 * 1_073_741_824), agents: 1),
+                    ram: Memory(used: 13_100_000_000, installed: 32 * 1_073_741_824, history: demoHour(endsAt: 0.38)),
+                    vram: Memory(used: 12_200_000_000, installed: 16 * 1_073_741_824, history: demoHour(endsAt: 0.71)),
+                    agents: 1),
             ])
+    }
+
+    /// A wavy line that rises to its last value.
+    private static func demoHour(endsAt end: Double) -> [Double] {
+        (0..<60).map { minute in
+            let t = Double(minute) / 59
+            let wave = sin(t * 9 + end * 30) * 0.5 + sin(t * 23) * 0.3 + sin(t * 51 + 1) * 0.16
+            return end + 0.05 * ((t - 1) * 1.2 + wave * (1 - pow(t, 8)))
+        }
     }
 }

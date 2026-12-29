@@ -1,7 +1,9 @@
 # Fleet Widget
 
 A medium macOS widget that shows how your machines are doing. For now it shows the Mac it runs on:
-its name, whether it is online, RAM in use and the number of open Claude Code and Codex sessions.
+its name, whether it is online, the number of open Claude Code and Codex sessions, its installed RAM
+and the share in use. The line under each figure is for the last hour. Nothing records that hour yet,
+so the line is flat outside demo mode.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/widget-dark.png">

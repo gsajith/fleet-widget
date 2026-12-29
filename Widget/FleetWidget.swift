@@ -32,6 +32,7 @@ struct FlatWidget: Widget {
     .configurationDisplayName("Fleet Widget")
     .description("RAM and running agents on your machines.")
     .supportedFamilies([.systemMedium])
+    .contentMarginsDisabled()
 }
 
 struct Entry: TimelineEntry {
