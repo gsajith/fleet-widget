@@ -139,7 +139,7 @@ fi
 # The app reads a copy in the build folder. It may not be allowed to read where the file is, such as
 # the Desktop, when the terminal is.
 if [ -n "$snapshot" ]; then
-  cp "$snapshot" "$derived/snapshot.json"
+  cp -f "$snapshot" "$derived/snapshot.json"
   snapshot=$derived/snapshot.json
 fi
 stop_copy
