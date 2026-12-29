@@ -225,11 +225,19 @@ left=0
 while IFS=$tab read -r kind value; do
   case $kind in
     '') ;;
-    refused) echo "Refused: $value is the real app's. It and its data are left alone." ;;
+    refused)
+      # The real app's group starts with the signing team, and this output gets pasted.
+      [[ $value != *.dev.fleetwidget.shared ]] || value="<team>.dev.fleetwidget.shared"
+      echo "Refused: $value is the real app's. It and its data are left alone." ;;
     *) echo "$kind: $value"; left=1 ;;
   esac
 done <<< "$found"
 if [ "$left" = 0 ]; then
   if [ -n "$stale" ]; then echo "No stale registration is left."; else echo "Nothing of this worktree is left."; fi
+fi
+# Not while something is left: the copies are still known by what is in build/.
+if [ "$left" = 0 ] && [ -z "$stale" ] && [ "${1:-}" = --remove ] && [ -d "$root/build" ] &&
+  [ -n "$(find "$root/build" -type d -name '*.app' -prune -print)" ]; then
+  echo "The built apps in build/ remain, and macOS will register them again. Delete build/ to stop that."
 fi
 exit "$left"

@@ -129,6 +129,7 @@ echo "$stamp" >> "build/$name.stamps"
 if ! xcodebuild -project FleetWidget.xcodeproj -scheme FleetWidget -configuration Release \
   -destination 'platform=macOS' -derivedDataPath "$derived" \
   APP_ID="$id" APP_GROUP="\$(DEVELOPMENT_TEAM).dev.fleetwidget.shared.$name" \
+  CURRENT_PROJECT_VERSION="$(date +%y%m%d%H%M)" \
   NAME_SUFFIX="Preview$suffix" NAME_LABEL=" $label" PREVIEW_SUFFIX="$suffix" PREVIEW_STAMP="$stamp" \
   build > "build/$name.log" 2>&1; then
   grep 'error:' "build/$name.log" >&2 || true

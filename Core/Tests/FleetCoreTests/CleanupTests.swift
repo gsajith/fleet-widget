@@ -117,6 +117,8 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     let removed = try mac.cleanUp("--remove")
     #expect(removed.status == 0, "\(removed.said)")
     for gone in [installed, live, preview, widget] { #expect(!mac.has(gone)) }
+    // The built app stays, and macOS would register it again.
+    #expect(mac.has(built) && removed.said.contains("will register them again"))
     running.waitUntilExit()
     #expect(running.terminationReason == .uncaughtSignal)
 
@@ -145,7 +147,9 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     let removed = try mac.cleanUp("--remove")
     #expect(removed.status == 0, "\(removed.said)")
     #expect(removed.said.contains("Refused: dev.fleetwidget.app is the real app"))
-    #expect(removed.said.contains("Refused: \(realGroup) is the real app"))
+    // The output gets pasted in public, so the signing team is masked.
+    #expect(removed.said.contains("Refused: <team>.dev.fleetwidget.shared is the real app"))
+    #expect(!removed.said.contains("FAKETEAM00"))
     for kept in [installed, container + "/snapshot.json", widget, preferences] { #expect(mac.has(kept)) }
     #expect(try String(contentsOfFile: mac.top + "/registered", encoding: .utf8).contains(installed))
 }
@@ -285,4 +289,20 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     let removed = try mac.cleanUp("--remove")
     #expect(removed.status == 0, "\(removed.said)")
     #expect(!mac.has(container))
+}
+
+@Test func buildIsNotCalledSafeToDeleteWhileDataIsLeft() throws {
+    let mac = try Mac()
+    let locked = mac.home + "/Library/Group Containers/" + realGroup + ".live9/locked"
+    defer {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked)
+        try? FileManager.default.removeItem(atPath: mac.top)
+    }
+    try mac.app(mac.tree + "/build/live/FleetWidget.app", id: "dev.fleetwidget.live9", group: realGroup + ".live9")
+    try mac.write(locked + "/file", "")
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked)
+
+    let removed = try mac.cleanUp("--remove")
+    #expect(removed.status == 1, "\(removed.said)")
+    #expect(!removed.said.contains("Delete build/"))
 }
