@@ -163,3 +163,14 @@ func aNameThatTheKeyboardOrTheFinderWritesDifferentlyStillMatches(machine: Strin
     try album.draw(120, as: file)
     #expect(try await album.pictures(name: machine)[0] != nil)
 }
+
+@Test func aSnapshotCannotNameAPictureOutsideTheCopies() {
+    let copies = URL(filePath: "/copies"), copy = String(repeating: "0a", count: 32) + ".heic"
+    var machine = Snapshot.demo().machines[0]
+    machine.picture = copy
+    #expect(machine.pictureFile(in: copies)?.path == "/copies/\(copy)")
+    for name in ["../\(copy)", "../../Desktop/private.png", "/private.png", "private.png", ""] {
+        machine.picture = name
+        #expect(machine.pictureFile(in: copies) == nil)
+    }
+}

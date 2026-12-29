@@ -69,9 +69,9 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
     let pictures = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: pictures) }
-    try png(PlaceholderShape(), scale: 1).write(to: pictures.appending(path: "placeholder.png"))
     var pictured = pc
-    pictured.picture = "placeholder.png"
+    pictured.picture = String(repeating: "0", count: 64) + ".heic"
+    try png(PlaceholderShape(), scale: 1).write(to: pictured.pictureFile(in: pictures)!)
     var picturedOffline = remoteOffline
     picturedOffline.picture = pictured.picture
     // The app started five minutes ago, and on the other machine was off for a while.

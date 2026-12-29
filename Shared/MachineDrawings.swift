@@ -15,7 +15,7 @@ struct MachinePicture: View {
     @Environment(\.pictures) private var folder
 
     var body: some View {
-        if let name = machine.picture, let image = NSImage(contentsOf: folder.appending(path: name)) {
+        if let file = machine.pictureFile(in: folder), let image = NSImage(contentsOf: file) {
             PhotoOnShadow(image: image)
         } else {
             MachineDrawing(kind: machine.kind)

@@ -37,13 +37,16 @@ public struct MachinePictures: Sendable {
             guard let newest = matches.compactMap(Source.init).max(by: { $0.changed < $1.changed }) else { continue }
             if await copy(newest) { found[machine] = newest.copyName }
         }
-        // Only names that this type gives, so that no other file can go, whatever the folder turns out to be.
+        // No other file can go, whatever the folder turns out to be.
         for old in (try? FileManager.default.contentsOfDirectory(atPath: copies.path)) ?? []
-        where old.wholeMatch(of: /[0-9a-f]{64}\.heic/) != nil && !found.values.contains(old) {
+        where Self.isCopy(old) && !found.values.contains(old) {
             try? FileManager.default.removeItem(at: copies.appending(path: old))
         }
         return found
     }
+
+    /// Whether this type gives such a name to a copy.
+    static func isCopy(_ name: String) -> Bool { name.wholeMatch(of: /[0-9a-f]{64}\.heic/) != nil }
 
     /// Whether there is a copy of this picture now.
     private mutating func copy(_ source: Source) async -> Bool {
@@ -110,5 +113,13 @@ public struct MachinePictures: Sendable {
             let state = "\(file.path) \(info.st_ino) \(info.st_size) \(info.st_ctimespec.tv_sec) \(info.st_ctimespec.tv_nsec)"
             copyName = SHA256.hash(data: Data(state.utf8)).map { String(format: "%02x", $0) }.joined() + ".heic"
         }
+    }
+}
+
+extension Machine {
+    /// The copy of the user's picture in the folder of the copies. Nil without one, and for any other
+    /// name: a snapshot can come from a file, and its name must not lead out of the folder.
+    public func pictureFile(in copies: URL) -> URL? {
+        picture.flatMap { MachinePictures.isCopy($0) ? copies.appending(path: $0) : nil }
     }
 }
