@@ -78,6 +78,9 @@ func aMissingListLeavesTheCountOutAndKeepsTheMemory(line: String) async throws {
     // Linux cuts the name off after 15 characters.
     #expect(try await count(line, agents: #""agents": ["made-up-agent-cli"],"#) == 2)
 
+    // The probe has replaced the plus sign.
+    #expect(try await count("agents 4 0 System/20 4 my_agent.exe|1 0 init/30 1 my_agent", agents: #""agents": ["my+agent"],"#) == 2)
+
     var answers = healthy
     answers["ps"] = "1 0 /sbin/launchd\n20 1 claude\n21 1 /opt/tools/made-up-agent-cli\n22 1 made-up-agent-c\n"
     var mac: Machine?
@@ -165,7 +168,7 @@ private let windowsList = "agents 4 0 System/20 4 claude.exe/21 0 codex.exe/22 4
 @Suite(.enabled(if: powerShell != nil, "PowerShell 7 is not installed"))
 struct ProbeTests {
     @Test func printsTheMemoryThenTheProcessesOfWindowsAndWSL() async throws {
-        let result = try probe(processes: "echo '1 (init) S 0 0'; echo '7 (claude) S 1 0'; echo '8 (ö/d|d) S 1 0'; echo end")
+        let result = try probe(processes: "echo '1 (init) S 0 0'; echo '7 (claude) S 1 0'; echo '8 (ö/d|d) S 1 0'; echo '9 (claude) Z 1 0'; echo end")
         #expect(result.lines.map(\.text) == [ram, windowsList + "/24 4 vmmemWSL|1 0 init/7 1 claude/8 1 __d_d"])
         // 20, 21, whose parent's number was given out again, and 7 in WSL. Not the desktop app.
         #expect(try await count(result.lines[1].text) == 3)

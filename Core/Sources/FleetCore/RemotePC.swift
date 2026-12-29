@@ -57,6 +57,7 @@ struct RemotePC {
     /// runs, and WSL is not asked. A command also keeps a distribution from stopping: WSL stops an idle one
     /// after 15 seconds. That is why the loop comes here only every sixth time, or 30 seconds.
     ///
+    /// In WSL the states Z and X mark a process that has ended, which is no session.
     /// Windows gives a used process number out again, so a parent younger than its child is not its parent.
     /// The Claude desktop app is no session, but its file is called claude.exe too.
     private static let writeAgents = #"""
@@ -74,7 +75,7 @@ struct RemotePC {
         $texts = @($started | ForEach-Object { try { Read-Wsl $_ $until } catch { '' } }); \#
         if (@($texts -notmatch 'end\s*$').Count) { throw 'cut off' }; \#
         foreach ($text in $texts) { \#
-        $lists += ([regex]::Matches($text, '(?m)^(\d+) \((.*)\) \S (\d+) ') | ForEach-Object { \#
+        $lists += ([regex]::Matches($text, '(?m)^([0-9]+) \((.*)\) [^\sZXx] ([0-9]+) ') | ForEach-Object { \#
         "$($_.Groups[1].Value) $($_.Groups[3].Value) $($_.Groups[2].Value -creplace '[^A-Za-z0-9_. -]', '_')" }) -join '/' } }; \#
         $line = 'agents ' + ($lists -join '|'); if ($line.Length -gt 32000) { throw 'long' }; \#
         [Console]::Out.WriteLine($line) } catch { [Console]::Out.WriteLine('agents') } }
@@ -149,8 +150,9 @@ struct RemotePC {
     /// The sessions in a line that `writeAgents` describes. Nil when one list is missing or unreadable, so
     /// that the count is left out rather than too low.
     private func openAgents(_ line: String) -> Int? {
-        // Windows adds ".exe", and Linux keeps 15 characters of a name.
-        let names = agentNames.union(agentNames.flatMap { [$0 + ".exe", String($0.prefix(15))] })
+        // Windows adds ".exe", and Linux keeps 15 characters of a name. The probe replaces the same characters.
+        let names = Set(agentNames.flatMap { [$0, $0 + ".exe", String($0.prefix(15))] }
+            .map { $0.replacing(/[^A-Za-z0-9_. -]/, with: "_") })
         let lists = line.dropFirst("agents ".count).split(separator: "|", omittingEmptySubsequences: false)
         let counts = lists.compactMap {
             FleetCore.openAgents(inProcessList: String($0.replacing("/", with: "\n")), names: names)
