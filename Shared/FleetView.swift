@@ -6,10 +6,12 @@ import WidgetKit
 /// The card reaches the widget's edges, so the widget must not add margins.
 struct FleetView: View {
     let reading: Reading
+    /// For the screen of a drawn laptop.
+    var wallpaper: Image?
 
     var body: some View {
         switch reading {
-        case .machine(let machine): MachineCard(machine: machine)
+        case .machine(let machine): MachineCard(machine: machine, wallpaper: wallpaper)
         case .removed(let name): message(name, "Removed from your machines.", stamp: previewStamp)
         case .none: message("No readings yet", "Open Fleet Widget to start.")
         }
@@ -40,15 +42,13 @@ private func stamped(_ label: String, _ stamp: String?) -> String {
 /// side by side line up whatever they hold.
 struct MachineCard: View {
     let machine: Machine
+    var wallpaper: Image?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Image(systemName: machine.kind == .laptop ? "laptopcomputer" : "desktopcomputer")
-                .font(.system(size: 42, weight: .light))
-                .foregroundStyle(strong)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            picture.frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack(spacing: 6) {
                 Text(machine.name).font(.title3).fontWeight(.semibold).tracking(-0.25).minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
@@ -79,6 +79,19 @@ struct MachineCard: View {
         .background { CardGlass() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(stamped(machine.sentence, previewStamp))
+    }
+
+    /// The clear and tinted appearances of macOS draw everything in one color, which would turn the
+    /// drawing into a solid shape. They get the system symbol.
+    @ViewBuilder private var picture: some View {
+        if renderingMode == .fullColor {
+            // Reaches a little into the space above and below.
+            MachineDrawing(kind: machine.kind, wallpaper: wallpaper).padding(.vertical, -3)
+        } else {
+            Image(systemName: machine.kind == .laptop ? "laptopcomputer" : "desktopcomputer")
+                .font(.system(size: 42, weight: .light))
+                .foregroundStyle(strong)
+        }
     }
 
     /// A filled dot while online and a ring while offline. The shape has to tell them apart, because
