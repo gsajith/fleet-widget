@@ -78,6 +78,9 @@ final class OffScreenWindow: PanelWindow {
     override var canBecomeKey: Bool { false }
     override func makeKeyAndOrderFront(_ sender: Any?) { orderFrontRegardless() }
 
+    /// Nothing, where a window plays the alert sound for a key that nobody handles.
+    override func noResponder(for eventSelector: Selector) {}
+
     /// The user's own clicks must not close it.
     override func watchClicksElsewhere(_ report: @escaping @MainActor () -> Void) -> Any? {
         clickElsewhere = report
