@@ -27,6 +27,10 @@ Demo pictures show layout and text only: glass is judged on a placed widget.
   `--filter PanelWindowTests` runs only its tests.
 - `~/Applications/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots <folder>` draws demo
   widgets and the panel to PNG files, in light and dark. With `-snapshot <file>` it draws that file.
+  `-picture <file>` is the image of the made-up machine that has its own picture.
+- `scripts/header.sh` rebuilds the README header and `docs/social-preview.png` from fresh demo screenshots.
+  Run it after a change to the look. It needs Google Chrome. `scripts/header.sh <photo>` shows that photo in place
+  of the drawn PC, and so does a `local/header-pc.png`.
 - `swift scripts/placed.swift desktop notification-center` checks that the widget is placed there.
 - `scripts/check-ram.py` checks the app's RAM figure against Activity Monitor, open on its Memory tab.
 
@@ -35,7 +39,8 @@ Demo pictures show layout and text only: glass is judged on a placed widget.
 Run `scripts/cleanup.sh` in your worktree before you report a clean Mac. It lists what the worktree left:
 registered apps and widgets, preview copies, the data of preview and live copies, and processes.
 `scripts/cleanup.sh --remove` removes them. It leaves the real app and its data alone. It knows the
-copies by what is in `build/`, so keep that folder until it has run.
+copies by what is in `build/`, so keep that folder until it has run. The apps built there remain, and
+macOS registers them again, so delete `build/` once nothing else is left.
 
 `scripts/cleanup.sh --stale` lists registrations whose build folder is gone, such as from a removed
 worktree, and `--stale --remove` unregisters them.

@@ -228,6 +228,10 @@ Only the check scripts need the Accessibility permission: `./run.sh preview` wit
 `codesign --verify --deep --strict ~/Applications/FleetWidget.app` prints nothing. Run `./run.sh` again,
 then have the person close and reopen Edit Widgets.
 
+**The gallery offers an old size, or the widget is missing after an update.** macOS still holds what an
+earlier build declared. Run `./run.sh`: its new build number makes macOS read the widget again. Then have
+the person close and reopen Edit Widgets.
+
 **The widget is blank, or still draws an older build.** An old widget process can outlive its app.
 `pkill -x FleetWidgetExtension` stops it, and macOS starts a new one. If it stays blank, have the person
 remove the widget and add it again.

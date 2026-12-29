@@ -27,9 +27,10 @@ private struct PlaceholderShape: View {
 }
 
 /// Draws widgets side by side and the panel, all at their real size, without opening anything. With a
-/// snapshot it draws that one, and otherwise every state with made-up machines.
+/// snapshot it draws that one, and otherwise every state with made-up machines. `picture` is the image file
+/// of the machine with its own picture, a made-up shape without it.
 @MainActor
-func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
+func saveScreenshots(to folder: URL, of given: Snapshot? = nil, picture: URL? = nil) throws {
     // While the exact GPU shader for a shape compiles in the background, SwiftUI draws with a general one that
     // rounds colors differently, so the bytes depended on timing. This makes it wait for the exact one. It is a
     // private setting of RenderBox, the library under SwiftUI, so it has to be set before the first drawing.
@@ -81,7 +82,7 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
     defer { try? FileManager.default.removeItem(at: pictures) }
     var pictured = pc
     pictured.picture = String(repeating: "0", count: 64) + ".heic"
-    try png(PlaceholderShape(), scale: 1).write(to: pictured.pictureFile(in: pictures)!)
+    try (picture.map { try Data(contentsOf: $0) } ?? png(PlaceholderShape(), scale: 1)).write(to: pictured.pictureFile(in: pictures)!)
     var picturedOffline = remoteOffline
     picturedOffline.picture = pictured.picture
     // The app started five minutes ago, and on the other machine was off for a while.
