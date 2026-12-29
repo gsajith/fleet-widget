@@ -26,6 +26,8 @@ Demo pictures show layout and text only: glass is judged on a placed widget.
   `--filter PanelWindowTests` runs only its tests.
 - `~/Applications/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots <folder>` draws demo
   widgets and the panel to PNG files, in light and dark. With `-snapshot <file>` it draws that file.
+- `scripts/header.sh` rebuilds the README header and `docs/social-preview.png` from fresh demo screenshots.
+  Run it after a change to the look. It needs Google Chrome.
 - `swift scripts/placed.swift desktop notification-center` checks that the widget is placed there.
 - `scripts/check-ram.py` checks the app's RAM figure against Activity Monitor, open on its Memory tab.
 
