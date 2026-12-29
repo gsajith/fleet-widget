@@ -59,6 +59,14 @@ private func count(_ line: String, agents: String = "") async throws -> Int? {
     #expect(try await count(line) == 0)
 }
 
+@Test func hermesIsOneAgentAndOnlyInACount() async throws {
+    let windows = "agents 4 0 System/20 4 claude.exe"
+    #expect(try await count(windows) == 1)
+    #expect(try await count(windows + "/21 4 :hermes") == 2)
+    #expect(try await count(windows + "/21 4 :hermes/22 4 :hermes/23 22 claude.exe") == 2)
+    #expect(try await count(windows + "/21 4 :hermes|") == nil)
+}
+
 @Test(arguments: [
     // WSL did not answer, the lists are missing, and one of two lists cannot be read.
     "agents", "agents ", "agents 4 0 System/20 4 claude.exe|", "agents 4 0 System/20 4 claude.exe|Zugriff verweigert",
@@ -112,9 +120,10 @@ private let powerShell: String? =
 
 /// Runs the probe in PowerShell on this Mac for some loops, with made-up processes and a `wsl.exe` that
 /// answers with `list` and `processes`, shell commands. Returns the lines with the seconds since the start,
-/// and what `wsl.exe` was asked.
+/// and what `wsl.exe` was asked. With a `hermes` text there are two processes of Hermes, one named like an agent
+/// that started another agent through a shell, and the probe itself holds the text too.
 private func probe(
-    loops: Int = 1, virtualMachine: Bool = true, list: String = "echo Attic", processes: String = "echo '1 (init) S 0 0'; echo '7 (claude) S 1 0'; echo end"
+    loops: Int = 1, virtualMachine: Bool = true, list: String = "echo Attic", processes: String = "echo '1 (init) S 0 0'; echo '7 (claude) S 1 0'; echo end", hermes: String? = nil
 ) throws -> (lines: [(at: TimeInterval, text: String)], asked: [String]) {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -129,19 +138,22 @@ private func probe(
     // The stand-ins replace what reads Windows. The wait is short, and `Get-Process` ends the loop.
     let windows = """
         $script:left = \(loops); $day = Get-Date '2026-01-01'; \
-        function Row($id, $parent, $name, $path, $age) { [pscustomobject]@{ ProcessId = [uint32]$id; ParentProcessId = [uint32]$parent; Name = $name; ExecutablePath = $path; CreationDate = $day.AddMinutes($age) } }; \
+        function Row($id, $parent, $name, $path, $age, $line) { [pscustomobject]@{ ProcessId = [uint32]$id; ParentProcessId = [uint32]$parent; Name = $name; ExecutablePath = $path; CreationDate = $day.AddMinutes($age); CommandLine = $line } }; \
         function Get-CimInstance($class, $Filter) { \
         if ($class -eq 'Win32_OperatingSystem') { [pscustomobject]@{ FreePhysicalMemory = 4194304; TotalVisibleMemorySize = 33000000 } } \
         elseif ($class -eq 'Win32_PhysicalMemory') { [pscustomobject]@{ Capacity = 34359738368 } } \
         elseif ($Filter) { Row 9 4 'sshd.exe' '' 0 } \
         else { Row 4 0 'System' '' 0; Row 20 4 'claude.exe' 'C:\\tools\\claude.exe' 9; Row 21 20 'codex.exe' '' 5; \
         Row 22 4 'claude.exe' 'C:\\Apps\\AnthropicClaude\\app-1\\claude.exe' 1; Row 23 4 ('odd/na|me' + [char]0xF6 + '.exe') '' 1; \
-        if (\(virtualMachine ? "$true" : "$false")) { Row 24 4 'vmmemWSL' '' 1 } } }; \
+        if (\(virtualMachine ? "$true" : "$false")) { Row 24 4 'vmmemWSL' '' 1 }; \
+        if (\(hermes == nil ? "$false" : "$true")) { Row 30 4 'codex.exe' '' 2 'codex.exe run Hermes-Courier'; Row 31 30 'cmd.exe' '' 3; Row 32 31 'claude.exe' '' 4; \
+        Row 33 4 'python.exe' '' 2 'python.exe hermes-courier worker'; Row $PID 4 'pwsh.exe' '' 1 'hermes-courier only-the-probe' } } }; \
         function Get-Process { $script:left-- -gt 0 }; function Start-Sleep { };
         """
     let programFiles = "[Environment]::GetFolderPath('ProgramFiles')"
-    try #require(RemotePC.probe.contains(programFiles))
-    let script = RemotePC.probe.replacing(programFiles, with: "'\(folder.path)'")
+    let probe = RemotePC.probe(hermes: hermes)
+    try #require(probe.contains(programFiles))
+    let script = probe.replacing(programFiles, with: "'\(folder.path)'")
     let process = Process(), input = Pipe(), output = Pipe()
     process.executableURL = URL(filePath: try #require(powerShell))
     process.arguments = ["-NoProfile", "-NonInteractive", "-Command", "-"]
@@ -186,6 +198,18 @@ struct ProbeTests {
         #expect(result.asked.count == 3)
     }
 
+    @Test func findsHermesOnThePCAndNeverItself() async throws {
+        let up = try #require(try probe(hermes: "hermes-courier").lines.last?.text)
+        #expect(up.contains("/30 4 :hermes/31 30 cmd.exe/32 31 claude.exe/33 4 :hermes/"))
+        #expect(try await count(up) == 4)
+        // The command line stays on the PC.
+        #expect(!up.lowercased().contains("courier"))
+
+        let down = try #require(try probe(hermes: "only-the-probe").lines.last?.text)
+        #expect(!down.contains(":hermes"))
+        #expect(try await count(down) == 4)
+    }
+
     @Test func asksWSLNothingWhileItsVirtualMachineIsStopped() throws {
         let result = try probe(virtualMachine: false)
         #expect(result.asked.isEmpty)
@@ -204,7 +228,7 @@ struct ProbeTests {
         let result = try probe(loops: 7)
         #expect(result.lines.count { $0.text == ram } == 7)
         #expect(result.asked.count { $0.hasPrefix("--list") } == 2)
-        #expect(RemotePC.probe.contains("Start-Sleep 5"))
+        #expect(RemotePC.probe().contains("Start-Sleep 5"))
     }
 
     @Test(arguments: [

@@ -16,7 +16,7 @@ private func problem(_ json: String) -> String? {
     let url = URL(filePath: #filePath).appending(path: "../../../../config.example.json").standardized
     let config = try Config(contentsOf: url)
     #expect(config.thisMac == "Studio Laptop")
-    #expect(config.remotes == [Config.Remote(name: "Attic PC", ssh: "attic-pc")])
+    #expect(config.remotes == [Config.Remote(name: "Attic PC", ssh: "attic-pc", hermes: "hermes-courier")])
 }
 
 @Test func withoutAFileThereIsOnlyThisMac() throws {
@@ -48,6 +48,10 @@ private func problem(_ json: String) -> String? {
     (#"{"machines": [{"ssh": "a"}, {"shh": "b"}]}"#, "\"shh\" in machine 2 is not a known field."),
     (#"{"thisMac": {"nmae": "Desk"}}"#, "\"nmae\" in thisMac is not a known field."),
     (#"{"machine": []}"#, "\"machine\" is not a known field."),
+    // It would match every process.
+    (#"{"machines": [{"ssh": "a", "hermes": " "}]}"#, "\"hermes\" in machine 1 is empty."),
+    (#"{"thisMac": {"hermes": ""}}"#, "\"hermes\" in thisMac is empty."),
+    (#"{"machines": [{"ssh": "a", "hermes": true}]}"#, "\"hermes\" in machine 1 must be text."),
     (#"{"agents": "claude"}"#, "\"agents\" must be a list."),
     (#"{"agents": ["claude", 5]}"#, "Each name in \"agents\" must be text."),
     (#"{"agents": []}"#, "\"agents\" must hold the names of programs, without a folder."),
