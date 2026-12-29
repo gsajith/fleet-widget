@@ -25,6 +25,8 @@ private let growCurve = Animation.smooth(duration: growTime)
     init() {
         window.contentView = NSHostingView(rootView: PanelView(content: content) { [weak self] in self?.enlarge($0) })
         window.onEscape = { [weak self] in self?.close() }
+        // Never drawn: the name VoiceOver gives the panel.
+        window.title = "Fleet Widget"
         window.level = .floating
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.isReleasedWhenClosed = false
