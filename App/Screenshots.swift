@@ -6,9 +6,12 @@ import SwiftUI
 func saveScreenshots(to folder: URL) throws {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let demo = Snapshot.demo()
+    var offline = demo
+    offline.machines[1].online = false
     let states: [(name: String, snapshot: Snapshot?)] = [
         ("two-machines", demo),
         ("one-machine", Snapshot(takenAt: demo.takenAt, machines: [demo.machines[0]])),
+        ("one-offline", offline),
         ("no-snapshot", nil),
     ]
     for (name, snapshot) in states {
