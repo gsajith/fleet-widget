@@ -1,6 +1,7 @@
-import FleetCore
 import Foundation
 import Testing
+
+@testable import FleetCore
 
 // The provider and the picker are part of the widget extension, which no test can load. FromTheApp
 // links to their source files, so these tests run the same code.
@@ -11,7 +12,7 @@ private let smaller = Snapshot(takenAt: fleet.takenAt, machines: [fleet.machines
 
 private func reading(_ name: String?, in snapshot: Snapshot? = fleet) -> Reading {
     let intent = ChooseMachine()
-    intent.machine = name.map(MachineChoice.init)
+    intent.machine = name.map { MachineChoice(id: $0) }
     return Provider(load: { snapshot }).entries(for: intent)[0].reading
 }
 
@@ -39,6 +40,26 @@ private func reading(_ name: String?, in snapshot: Snapshot? = fleet) -> Reading
     #expect(try await MachineQuery(load: { fleet }).suggestedEntities().map(\.id) == ["Studio Laptop", "Attic PC", "Garage PC"])
     // Dropping the choice would turn the widget into this Mac's.
     #expect(try await query.entities(for: ["Attic PC"]).map(\.id) == ["Attic PC"])
+}
+
+/// The PC is picked and the laptop is not. The names are made up.
+private let withTailnet = Snapshot(
+    takenAt: fleet.takenAt, machines: [fleet.machines[0], Machine(name: "shed-pc", kind: .desktop, online: true)],
+    detected: [Detected(name: "porch-laptop", system: "macOS")!, Detected(name: "shed-pc", system: "Windows")!])
+
+@Test func thePickerListsTheTailnetsComputersAfterTheMachinesOfTheConfig() async throws {
+    let choices = try await MachineQuery(load: { withTailnet }).suggestedEntities()
+    #expect(choices.map(\.id) == ["Studio Laptop", "porch-laptop", "shed-pc"])
+    #expect(choices.map(\.system) == [nil, "macOS", "Windows"])
+}
+
+@Test func aMachinePickedAMomentAgoIsNotCalledRemoved() {
+    guard case .machine(let machine) = reading("porch-laptop", in: withTailnet) else {
+        Issue.record("no card")
+        return
+    }
+    #expect(machine.seen() == "Not reached yet")
+    #expect(reading("gone-pc", in: withTailnet) == .removed(name: "gone-pc"))
 }
 
 @Test func aBrokenConfigIsNamedOnEveryWidget() {

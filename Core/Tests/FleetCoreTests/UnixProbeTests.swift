@@ -65,6 +65,7 @@ private func machine(_ lines: [String], _ system: RemoteSystem, agents: Set<Stri
         struct Printed: RunningCommand {
             let lines: [String]
             var ended: Bool { false }
+            var errors: String { "" }
             func newLines() -> [String] { lines }
             func stop() {}
         }

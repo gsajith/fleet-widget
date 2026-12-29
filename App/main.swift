@@ -1,6 +1,7 @@
 import AppKit
 import FleetCore
 import OSLog
+import Synchronization
 import WidgetKit
 
 // The background process: it samples the machines and saves each snapshot for the widget.
@@ -29,6 +30,9 @@ let fleetPanel = Panel(menu: PanelMenu(openAtLogin: openAtLogin))
         if let link = urls.lazy.compactMap(PanelLink.init(url:)).first { fleetPanel.open(machine: link.machine) }
     }
 }
+/// The machines that placed widgets have picked. Nil while macOS does not say.
+let picks = Mutex<Set<String>?>(nil)
+
 let appDelegate = AppDelegate()
 app.delegate = appDelegate
 
@@ -118,7 +122,16 @@ if UserDefaults.standard.bool(forKey: "demo") || previewStamp != nil {
     let collector = Collector(
         runner: SystemCommandRunner(), clock: SystemClock(), config: config, problem: problem,
         pictures: MachinePictures(
-            folder: .applicationSupportDirectory.appending(path: "FleetWidget/Pictures"), copies: picturesFolder))
+            folder: .applicationSupportDirectory.appending(path: "FleetWidget/Pictures"), copies: picturesFolder),
+        picks: { picks.withLock { $0 } })
+    Task {
+        while true {
+            let widgets = try? await WidgetCenter.shared.currentConfigurations()
+            let names = widgets?.compactMap { $0.widgetConfigurationIntent(of: ChooseMachine.self)?.machine?.id }
+            picks.withLock { $0 = names.map(Set.init) }
+            try? await Task.sleep(for: .seconds(Collector.sampleInterval))
+        }
+    }
     Task {
         await collector.run(after: Snapshot(contentsOf: SnapshotFile.url)) { save($0) }
     }

@@ -38,6 +38,7 @@ private final class PCRunner: CommandRunner {
         let line: String
         init(pc: PCRunner, line: String) { (self.pc, self.line) = (pc, line) }
         func newLines() -> [String] { pc.up(pc.seconds) ? line.components(separatedBy: "\n") : [] }
+        var errors: String { "" }
         var ended: Bool { !pc.hangs && !pc.up(pc.seconds) }
         func stop() { pc.stops.withLock { $0 += 1 } }
     }

@@ -14,7 +14,8 @@ public struct SystemCommandRunner: CommandRunner {
         let process = Process()
         process.executableURL = URL(filePath: executable)
         process.arguments = arguments
-        process.environment = ["LC_ALL": "en_US.UTF-8"]
+        // The second one keeps Tailscale's Mac app from opening when its program is run as a command.
+        process.environment = ["LC_ALL": "en_US.UTF-8", "TAILSCALE_BE_CLI": "1"]
         process.standardInput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         let pipe = Pipe()
@@ -26,7 +27,9 @@ public struct SystemCommandRunner: CommandRunner {
                 do {
                     try process.run()
                     let stop = DispatchWorkItem {
-                        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                        // With all it started, which hold the pipe open too: Tailscale's command is a script.
+                        // Foundation starts each process in a group of its own.
+                        if process.isRunning { kill(-process.processIdentifier, SIGKILL) }
                     }
                     DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: stop)
                     // Read to the end before waiting: a full pipe would block the command.
@@ -64,7 +67,11 @@ private final class LongCommand: RunningCommand {
     /// Far more than a sample. A line that never ends must not fill the memory.
     private static let mostUnread = 65536
 
+    /// The reason `ssh` gives comes last.
+    private static let mostErrors = 4096
+
     private let output = Mutex<(unread: Data, ended: Bool)>((Data(), false))
+    private let printedErrors = Mutex(Data())
     private let hold = Pipe()
 
     init(_ executable: String, _ arguments: [String], input: String) throws {
@@ -72,10 +79,15 @@ private final class LongCommand: RunningCommand {
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments = ["-c", Self.shell, "sh", input, executable] + arguments
         process.standardInput = hold
-        process.standardError = FileHandle.nullDevice
-        let pipe = Pipe()
+        let pipe = Pipe(), errorPipe = Pipe()
         process.standardOutput = pipe
+        process.standardError = errorPipe
         try process.run()
+        errorPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            if data.isEmpty { handle.readabilityHandler = nil }
+            self?.printedErrors.withLock { $0 = Data(($0 + data).suffix(Self.mostErrors)) }
+        }
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             // Without this, the handler is called for ever at the end of the output.
@@ -98,6 +110,8 @@ private final class LongCommand: RunningCommand {
             return lines.split(whereSeparator: \.isNewline).map(String.init)
         }
     }
+
+    var errors: String { String(decoding: printedErrors.withLock { $0 }, as: UTF8.self) }
 
     var ended: Bool { output.withLock { $0.ended } }
 

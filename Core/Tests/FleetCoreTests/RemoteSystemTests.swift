@@ -37,6 +37,7 @@ private final class Remote: CommandRunner {
     private struct Answer: RunningCommand {
         let lines: [String]
         var ended: Bool { true }
+        var errors: String { "" }
         func newLines() -> [String] { lines }
         func stop() {}
     }
@@ -46,6 +47,7 @@ private final class Remote: CommandRunner {
         let remote: Remote
         let system: RemoteSystem?
         var ended: Bool { system == nil || remote.system(remote.clock.now.timeIntervalSince(FakeClock.start)) != system }
+        var errors: String { "" }
         func newLines() -> [String] { ended ? [] : remote.sample.components(separatedBy: "\n") }
         func stop() {}
     }
@@ -117,6 +119,24 @@ func aWrongSystemInTheConfigShowsOnThatMachineOnly(wanted: RemoteSystem, found: 
     let machines = try await run(Remote(until: 200) { $0 < 60 ? .linux : .windows }, os: "windows")
     #expect(machines[60]?.problem != nil)
     #expect(machines[200]?.online == true && machines[200]?.problem == nil)
+    // Off for a while in between, so that the sample comes without a question.
+    let late = try await run(Remote(until: 400) { $0 < 60 ? .linux : $0 < 120 ? nil : .windows }, os: "windows")
+    #expect(late[60]?.problem != nil)
+    #expect(late[400]?.online == true && late[400]?.problem == nil)
+}
+
+/// Tailscale can be behind too, and that is no mistake in the config.
+@Test func aDetectedMachineThatRunsAnotherSystemIsReadWithoutAMessage() async throws {
+    let remote = Remote(until: 60) { _ in .linux }
+    let found = Config.Remote(name: "shed-box", ssh: "shed-box", system: .windows, detected: true)
+    var pc = RemotePC(found, agentNames: ["claude", "codex"], runner: remote, saved: nil)
+    var machines: [Machine] = []
+    for _ in 0..<8 {
+        machines.append(pc.sample(at: remote.clock.now))
+        try await remote.clock.sleep(for: 5)
+    }
+    #expect(machines.last?.online == true)
+    #expect(machines.allSatisfy { $0.problem == nil })
 }
 
 /// It is asked again only after a connection that gave nothing.
@@ -166,6 +186,7 @@ func aRestartIntoTheOtherSystemIsNoticed(os: String?) async throws {
         }
         struct Printing: RunningCommand {
             var ended: Bool { false }
+            var errors: String { "" }
             func newLines() -> [String] { ["fleet-system", "ram 4194304 16777216 17179869184"] }
             func stop() {}
         }
