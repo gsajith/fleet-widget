@@ -14,6 +14,13 @@ Minutes without a reading, such as while the Mac sleeps, leave a gap.
   <img src="docs/screenshots/widget-light.png" width="344" alt="Two widgets in demo mode, each showing a made-up machine">
 </picture>
 
+The wing with Hermes running, and not running:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hermes-dark.png">
+  <img src="docs/screenshots/hermes-light.png" width="344" alt="Two widgets in demo mode, one with a filled wing in the corner and one with its outline">
+</picture>
+
 A click on a widget opens a floating panel: a large card for that machine and a small one for each other
 machine. A click on a small card makes it the large one. The numbers change with every reading. Escape or a click anywhere else closes it.
 
