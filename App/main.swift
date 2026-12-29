@@ -11,14 +11,16 @@ import WidgetKit
 let log = Logger(subsystem: "dev.fleetwidget.app", category: "app")
 let app = NSApplication.shared
 
-func save(_ snapshot: Snapshot, reloadWidget: Bool) throws {
+/// Saves the snapshot, then asks the widget to reload. A failed save asks for nothing, and the
+/// next sample tries again.
+func save(_ snapshot: Snapshot) {
     do {
         try snapshot.write(to: SnapshotFile.url)
     } catch {
         log.error("Could not save the snapshot: \(error)")
-        throw error
+        return
     }
-    if reloadWidget { WidgetCenter.shared.reloadAllTimelines() }
+    WidgetCenter.shared.reloadAllTimelines()
 }
 
 // Keeps App Nap from slowing the collector, and still lets the Mac sleep.
@@ -34,11 +36,11 @@ if let folder = UserDefaults.standard.string(forKey: "screenshots") {
         exit(1)
     }
 } else if UserDefaults.standard.bool(forKey: "demo") {
-    try? save(.demo(), reloadWidget: true)
+    save(.demo())
 } else {
     Task {
         await Collector(runner: SystemCommandRunner(), clock: SystemClock())
-            .run { try save($0, reloadWidget: $1) }
+            .run { save($0) }
     }
 }
 app.run()

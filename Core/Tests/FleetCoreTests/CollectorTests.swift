@@ -28,7 +28,7 @@ private let healthy = [
 private func firstSnapshot(_ answers: [String: String]) async throws -> Snapshot {
     var snapshots: [Snapshot] = []
     await Collector(runner: ScriptedRunner(answers: answers), clock: FakeClock())
-        .run { snapshot, _ in snapshots.append(snapshot) }
+        .run { snapshots.append($0) }
     return try #require(snapshots.first)
 }
 
@@ -125,9 +125,9 @@ func thePercentageIsUsedOverInstalled(
 }
 
 /// Runs the collector for a stretch of fake time and returns, per sample, the seconds since the
-/// start and whether it asked for a widget reload. Each `vm_stat` call takes `readTime` seconds.
+/// start. Each `vm_stat` call takes `readTime` seconds.
 private func samples(over seconds: TimeInterval, readTime: TimeInterval = 0) async
-    -> [(second: TimeInterval, reload: Bool)]
+    -> [TimeInterval]
 {
     struct SlowRunner: CommandRunner {
         let clock: FakeClock
@@ -138,44 +138,19 @@ private func samples(over seconds: TimeInterval, readTime: TimeInterval = 0) asy
         }
     }
     let clock = FakeClock(until: seconds)
-    var result: [(TimeInterval, Bool)] = []
+    var result: [TimeInterval] = []
     await Collector(runner: SlowRunner(clock: clock, readTime: readTime), clock: clock)
-        .run { snapshot, reload in
-            result.append((snapshot.takenAt.timeIntervalSince(FakeClock.start), reload))
-        }
+        .run { result.append($0.takenAt.timeIntervalSince(FakeClock.start)) }
     return result
 }
 
 @Test func samplesEveryFiveSecondsAlsoWhenReadingTakesTime() async {
-    #expect(await samples(over: 20).map(\.second) == [0, 5, 10, 15, 20])
-    #expect(await samples(over: 19, readTime: 2).map(\.second) == [2, 7, 12, 17])
+    #expect(await samples(over: 20) == [0, 5, 10, 15, 20])
+    #expect(await samples(over: 19, readTime: 2) == [2, 7, 12, 17])
 }
 
-@Test func asksForAWidgetReloadAtTheStartAndThenEveryThirtyMinutes() async {
-    let reloads = await samples(over: 2 * 60 * 60).filter(\.reload).map(\.second)
-    #expect(reloads == [0, 1800, 3600, 5400, 7200])
-}
-
-@Test func asksAgainAtTheNextSampleWhenTheSnapshotCouldNotBeSaved() async {
-    var requests: [Bool] = []
-    await Collector(runner: ScriptedRunner(answers: healthy), clock: FakeClock(until: 10))
-        .run { _, reload in
-            requests.append(reload)
-            if requests.count == 1 { throw CocoaError(.fileWriteOutOfSpace) }
-        }
-    #expect(requests == [true, true, false])
-}
-
-@Test func aClockSetBackDoesNotStopTheReloads() async {
-    let clock = FakeClock(until: 10)
-    var requests: [Bool] = []
-    await Collector(runner: ScriptedRunner(answers: healthy), clock: clock)
-        .run { _, reload in
-            requests.append(reload)
-            if requests.count == 1 { clock.advance(by: -86400) }
-            if requests.count == 3 { withUnsafeCurrentTask { $0?.cancel() } }
-        }
-    #expect(requests == [true, true, false])
+@Test func deliversOneSnapshotPerSampleForTheAppToReloadOn() async {
+    #expect(await samples(over: 10 * 60 - 1).count == 120)
 }
 
 @Test func theSavedSnapshotHoldsNoAgentNames() async throws {
