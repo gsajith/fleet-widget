@@ -37,9 +37,12 @@ Works when macOS is 26 or later, Xcode is 27 or later, and the last line is `rea
 > later. Please update macOS in System Settings, General, Software Update, or install Xcode from the App
 > Store. Then open Xcode once, accept its licence and let it finish installing. Tell me when it is done."
 
-> **Ask the person** (`xcodebuild` says the active developer directory is a command line tools instance): "Xcode
-> is installed but not selected. Please run this in Terminal, it asks for your password:
-> `sudo xcode-select -s /Applications/Xcode.app`"
+When `xcodebuild` says that the active developer directory is a command line tools instance, run
+`ls -d /Applications/Xcode*.app`. If it lists nothing, Xcode is missing: use the words above. If it lists an app, put
+its path in these:
+
+> **Ask the person** (Xcode is not selected): "Xcode is installed but not selected. Please run this in
+> Terminal, it asks for your password: `sudo xcode-select -s /Applications/Xcode.app`"
 
 > **Ask the person** (no `ready`): "Xcode has not finished its first start. Please open it once, accept the
 > licence and let it install its components. Tell me when it is done."
@@ -111,7 +114,7 @@ usually waiting for the keychain question above.
 ```sh
 snapshot=$(echo ~/Library/Group\ Containers/*.dev.fleetwidget.shared/snapshot.json)
 stat -f %Sm "$snapshot"; sleep 12; stat -f %Sm "$snapshot"
-plutil -p "$snapshot" | grep -E '"(name|online|agents|problem|picture)"'
+plutil -p ~/Library/Group\ Containers/*.dev.fleetwidget.shared/snapshot.json | grep -E '"(name|online|agents|problem|picture)"'
 ```
 
 Works when the second time is later than the first, and the list shows this Mac with `"online" => true` and
@@ -135,7 +138,8 @@ to add it later, go on and name it as open at the end. Offer steps 6 and 7, and 
 The app reads Windows PCs over SSH. There is no reader for a Linux machine or another Mac.
 
 > **Ask the person**: "Do you want to add a Windows PC? If so, tell me its alias in `~/.ssh/config`, the name you
-> want on the widget, and whether it runs Hermes. The PC needs Windows' OpenSSH server, and a login with a
+> want on the widget, and whether Hermes runs on it. If it does, tell me a text from its process name or command
+> line that no other process has. The PC needs Windows' OpenSSH server, and a login with a
 > key and no password. That login normally has to be an administrator, because Windows refuses these readings
 > to a standard account over SSH. To count agents in WSL, use the account that runs them."
 
@@ -168,7 +172,8 @@ mkdir -p ~/Library/Application\ Support/FleetWidget
 cp -n config.example.json ~/Library/Application\ Support/FleetWidget/config.json
 ```
 
-Replace every example value in it with theirs, and remove the `name` and `hermes` fields they do not need. The
+Replace every example value in it with theirs, and remove the `name` and `hermes` fields they do not need. `thisMac` takes a
+`hermes` text too, for a Hermes on this Mac. The
 [README](README.md#add-a-windows-pc) has a table of all fields. The app reads the file only when
 it starts. Without the pause, macOS can refuse to open it with error -600:
 
