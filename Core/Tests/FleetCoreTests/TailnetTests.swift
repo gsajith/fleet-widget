@@ -144,7 +144,7 @@ private let allThree = status([shed, porch, cellar])
     #expect(starts[0].map { $0 == "attic-pc" ? "shed-pc" : $0 } == starts[1])
 }
 
-/// Tailscale can be wrong, and only the command for a PC is safe on every system.
+/// Tailscale can be wrong, so a Mac or Linux answers first.
 @Test func onlyAPickedPCGetsItsProbeWithoutAQuestion() async throws {
     let runner = TailnetRunner(clock: FakeClock()) { _ in allThree }
     _ = try await run(runner) { _ in ["cellar-box", "porch-laptop", "shed-pc"] }
