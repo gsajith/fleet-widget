@@ -172,3 +172,21 @@ private func samples(over seconds: TimeInterval, readTimes: [TimeInterval]) asyn
     #expect(!saved.contains("claude"))
     #expect(!saved.contains("secret-folder"))
 }
+
+@Test(arguments: [
+    // A page count near the integer maximum, one that overflows the sum, and readings below 0 and
+    // above the installed memory.
+    "\(Int.max - 1)", "\(Int.max / 16384)", "2000000", "-2000000",
+])
+func anImpossiblePageCountLeavesOutTheMemory(freePages: String) async throws {
+    var answers = healthy
+    answers["vm_stat"] = """
+        Mach Virtual Memory Statistics: (page size of 16384 bytes)
+        Pages free: \(freePages).
+        Pages purgeable: 20000.
+        File-backed pages: 300000.
+        """
+    let mac = try #require(try await firstSnapshot(answers).machines.first)
+    #expect(mac.ram == nil)
+    #expect(mac.name == "Studio Laptop")
+}

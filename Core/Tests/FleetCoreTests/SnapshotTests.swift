@@ -72,3 +72,36 @@ import Testing
     writeThenReload {} reload: { reloads += 1 }
     #expect(reloads == 1)
 }
+
+/// Saves a snapshot, swaps one figure in the file for another, and reads it back.
+private func ram(savedWith old: String, replacedBy new: String) throws -> Memory? {
+    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).json")
+    defer { try? FileManager.default.removeItem(at: url) }
+    var machine = Snapshot.demo().machines[0]
+    machine.ram = Memory(used: 1000, installed: 2000, history: [0.25, 0.5, 0.75])
+    try Snapshot(takenAt: FakeClock.start, machines: [machine]).write(to: url)
+    let text = try String(contentsOf: url, encoding: .utf8)
+    try #require(text.contains(old))
+    try Data(text.replacingOccurrences(of: old, with: new).utf8).write(to: url)
+    return Snapshot(contentsOf: url)?.machines[0].ram
+}
+
+@Test(arguments: [
+    ("\"installed\":2000", "\"installed\":0"),
+    ("\"installed\":2000", "\"installed\":-1"),
+    ("\"used\":1000", "\"used\":2001"),
+    ("\"used\":1000", "\"used\":-1"),
+])
+func aFileWithAnImpossibleFigureIsNoSnapshot(old: String, new: String) throws {
+    #expect(try ram(savedWith: old, replacedBy: new) == nil)
+}
+
+@Test(arguments: ["-0.5", "1.5", "1e300"])
+func aHistoryValueOutsideZeroToOneIsDroppedAndItsMinuteLeftEmpty(value: String) throws {
+    #expect(try ram(savedWith: "0.5", replacedBy: value)?.history == [0.25, nil, 0.75])
+}
+
+/// With nothing used, only the check on installed stands between this and a division by 0.
+@Test func nothingUsedOfNothingInstalledIsNoMemory() {
+    #expect(Memory(used: 0, installed: 0) == nil)
+}
