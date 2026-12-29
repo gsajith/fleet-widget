@@ -53,7 +53,7 @@ func saveScreenshots(to folder: URL) throws {
         }
     }
     for scheme in [ColorScheme.light, .dark] {
-        try save(PanelCards(machines: machines) { StandInGlass() }, as: "panel", scheme, to: folder)
+        try save(PanelCards(machines: machines, layout: PanelLayout(machines: machines.count)) { StandInGlass() }, as: "panel", scheme, to: folder)
     }
 }
 

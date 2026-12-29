@@ -43,6 +43,8 @@ struct MachineCard: View {
     let machine: Machine
     var size = CardSize.square
     var age = Age.fresh
+    /// The panel draws the light itself, on glass that changes size.
+    var lit = true
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetRenderingMode) private var renderingMode
 
@@ -78,7 +80,7 @@ struct MachineCard: View {
         .lineLimit(1)
         .padding(size.margin)
         .overlay(alignment: .topLeading) { status.padding(size.margin) }
-        .background { CardGlass() }
+        .background { if lit { CardGlass() } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(stamped(machine.sentence(age), previewStamp))
     }

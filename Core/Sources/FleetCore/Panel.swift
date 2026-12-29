@@ -44,10 +44,20 @@ public struct PanelLayout: Sendable {
     public static let large = CGSize(width: 290, height: 2 * square + gap)
 
     public let size: CGSize
+    /// Where each card goes, from the panel's top left corner. The large one comes first.
+    public let cards: [CGRect]
 
     public init(machines: Int) {
+        let step = Self.gap + Self.square
+        cards = (0..<machines).map { index in
+            index == 0
+                ? CGRect(origin: .zero, size: Self.large)
+                : CGRect(
+                    x: Self.large.width + Self.gap + CGFloat((index - 1) / 2) * step, y: CGFloat((index - 1) % 2) * step,
+                    width: Self.square, height: Self.square)
+        }
         let columns = CGFloat(machines / 2)
-        size = CGSize(width: Self.large.width + columns * (Self.gap + Self.square), height: Self.large.height)
+        size = CGSize(width: Self.large.width + columns * step, height: Self.large.height)
     }
 
     /// Centered on the point, then moved inside the screen's visible part.
