@@ -22,7 +22,7 @@ import Testing
 @Test func readsTheMacItRunsOn() async throws {
     var snapshots: [Snapshot] = []
     await Collector(runner: SystemCommandRunner(), clock: FakeClock())
-        .run { snapshot, _ in snapshots.append(snapshot) }
+        .run { snapshots.append($0) }
     let mac = try #require(snapshots.first?.machines.first)
     #expect(try (0.01...1).contains(#require(mac.ram)))
     #expect(mac.agents != nil)
