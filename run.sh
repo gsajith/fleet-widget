@@ -2,7 +2,7 @@
 # Builds Fleet Widget, installs it in ~/Applications and starts it in the background, replacing the
 # one that runs. The placed widgets belong to the installed copy, so they outlive this checkout.
 # Usage: ./run.sh [demo]              demo shows made-up machines
-#        ./run.sh preview [--remove]  a second copy with made-up machines, see scripts/preview.sh
+#        ./run.sh preview [suffix] [--remove]  a second copy with made-up machines, see scripts/preview.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 if [ "${1:-}" = preview ]; then exec scripts/preview.sh "${@:2}"; fi

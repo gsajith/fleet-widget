@@ -1,18 +1,22 @@
 // Prints where Fleet Widget is placed and what VoiceOver reads there. Only reads.
-// Usage: swift scripts/placed.swift [desktop] [notification-center]
+// Usage: swift scripts/placed.swift [--app <app identifier>] [desktop] [notification-center]
 //        swift scripts/placed.swift --drew <app identifier> <stamp>
-// --drew looks for a placed widget of that app whose VoiceOver text holds the stamp, for up to 60
-// seconds. It exits 0 when one does, 1 when a placed widget does not, 3 when none is placed and 4 when
-// the only ones are in Notification Center and have nothing to read. It reads text only, so it cannot
+// --drew waits up to 60 seconds for the VoiceOver text of every readable widget of that app to hold the
+// stamp. It exits 0 when it does, 1 when a widget's does not, 3 when none is placed and 4 when the only
+// ones are in Notification Center, which is closed. It reads text only, so it cannot
 // see colors, glass, layout or pictures.
 // Exits 1 when a place named on the command line has no Fleet Widget, 2 when it cannot tell.
 // The terminal needs the Accessibility permission. The output holds this Mac's name.
 import AppKit
 import ApplicationServices
 
-let arguments = Array(CommandLine.arguments.dropFirst())
+var arguments = Array(CommandLine.arguments.dropFirst())
 let drew = arguments.first == "--drew" ? (app: arguments.dropFirst().first ?? "", stamp: arguments.last ?? "") : nil
-let appID = drew?.app ?? "dev.fleetwidget.app"
+var appID = drew?.app ?? "dev.fleetwidget.app"
+if drew == nil && arguments.first == "--app" && arguments.count > 1 {
+    appID = arguments[1]
+    arguments.removeFirst(2)
+}
 let places = ["desktop", "notification-center"]
 
 func stop(_ message: String) -> Never {
@@ -53,7 +57,12 @@ func placedWidgets() -> [String: Int] {
 }
 
 // What VoiceOver reads. A widget on the desktop is a window of its own.
-guard AXIsProcessTrusted() else {
+if !AXIsProcessTrusted() {
+    // With no widget of the copy placed there is nothing to read, so the permission can wait.
+    if drew != nil && placedWidgets().isEmpty {
+        print("No widget of this copy is placed.")
+        exit(3)
+    }
     stop("Allow this terminal under System Settings, Privacy & Security, Accessibility.")
 }
 func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -64,61 +73,68 @@ func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
 func children(_ element: AXUIElement) -> [AXUIElement] {
     attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
 }
-func read(_ element: AXUIElement, in place: String, insideWidget: Bool, into spoken: inout [String: [String]]) {
+/// One widget of the app that macOS shows now, with its texts. A closed Notification Center shows none.
+struct Shown {
+    let place: String
+    var texts: [String] = []
+}
+func read(_ element: AXUIElement, in place: String, insideWidget: Bool, into shown: inout [Shown]) {
     let identifier = attribute(element, kAXIdentifierAttribute) as? String ?? ""
-    let isWidget = identifier.hasPrefix("widget-local:\(appID):")
+    let isWidget = !insideWidget && identifier.hasPrefix("widget-local:\(appID):")
+    if isWidget { shown.append(Shown(place: place)) }
     if insideWidget {
         let text = [kAXDescriptionAttribute, kAXValueAttribute]
             .lazy.compactMap { attribute(element, $0) as? String }.first { !$0.isEmpty }
-        if let text { spoken[place, default: []].append(text) }
+        if let text { shown[shown.count - 1].texts.append(text) }
     }
-    for child in children(element) { read(child, in: place, insideWidget: insideWidget || isWidget, into: &spoken) }
+    for child in children(element) { read(child, in: place, insideWidget: insideWidget || isWidget, into: &shown) }
 }
-func readSpoken() -> [String: [String]] {
-    var spoken: [String: [String]] = [:]
+func readShown() -> [Shown] {
+    var shown: [Shown] = []
     for app in NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui") {
         for window in children(AXUIElementCreateApplication(app.processIdentifier)) {
             let isDesktop = attribute(window, kAXTitleAttribute) as? String == "Fleet Widget"
-            read(window, in: isDesktop ? places[0] : places[1], insideWidget: false, into: &spoken)
+            read(window, in: isDesktop ? places[0] : places[1], insideWidget: false, into: &shown)
         }
     }
-    return spoken
+    return shown
 }
 
 if let drew {
-    if placedWidgets().isEmpty && readSpoken().isEmpty {
+    if placedWidgets().isEmpty && readShown().isEmpty {
         print("No widget of this copy is placed.")
         exit(3)
     }
     let end = Date.now + 60
-    var texts: [String]
+    var shown: [Shown]
     repeat {
-        texts = readSpoken().values.flatMap { $0 }
-        if texts.contains(where: { $0.contains(drew.stamp) }) {
-            print("Drawn: a placed widget shows this build.")
+        shown = readShown()
+        if !shown.isEmpty && shown.allSatisfy({ $0.texts.contains { $0.contains(drew.stamp) } }) {
+            print("Drawn: every readable widget of this copy shows this build.")
             exit(0)
         }
         Thread.sleep(forTimeInterval: 2)
     } while Date.now < end
-    if texts.isEmpty && placedWidgets()[places[0]] == nil {
-        print("Cannot check: the widget in Notification Center has no text to read. Open Notification Center.")
+    if shown.isEmpty && placedWidgets()[places[0]] == nil {
+        print("Cannot check: Notification Center must be open to read the widget in it.")
         exit(4)
     }
-    let why = texts.isEmpty ? "The placed widget has no text to read." : "The placed widget still shows something older."
+    let why = shown.contains { !$0.texts.isEmpty }
+        ? "A placed widget does not show this build." : "The placed widget has nothing to read."
     FileHandle.standardError.write(Data("Not drawn: \(why)\n".utf8))
     exit(1)
 }
 
 let count = placedWidgets()
-let spoken = readSpoken()
-
+let shown = readShown()
 for place in places {
     guard let placed = count[place] else {
         print("\(place): not placed")
         continue
     }
     print("\(place): \(placed) placed")
-    for text in spoken[place] ?? [] { print("  VoiceOver: \(text)") }
-    if spoken[place] == nil { print("  VoiceOver: nothing to read. Notification Center must be open for that.") }
+    let texts = shown.filter { $0.place == place }.flatMap(\.texts)
+    for text in texts { print("  VoiceOver: \(text)") }
+    if texts.isEmpty { print("  VoiceOver: nothing to read. Notification Center must be open for that.") }
 }
 exit(wanted.allSatisfy { count[$0] != nil } ? 0 : 1)

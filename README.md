@@ -29,10 +29,12 @@ under Settings, Accounts.
 `./run.sh demo` shows made-up machines instead. `pkill -x FleetWidget` stops the app.
 
 `./run.sh preview` installs a second app, Fleet Widget Preview, with made-up machines and its own data,
-and leaves the real one alone. The first time, add that widget to the desktop and run the command
+and leaves the real one alone. `./run.sh preview 25` names the copy and its data after that suffix, and
+without one it takes the number the branch name starts with. The first time, add that widget to the desktop and run the command
 again: it says "ready" once a placed widget of the copy shows the new build. It reads the widget's VoiceOver text, which needs the
 Accessibility permission for your terminal. A widget in Notification Center can only be read while it
 is open. `./run.sh preview --remove` removes the copy and its data.
+`swift scripts/placed.swift --app dev.fleetwidget.preview25` says where the widgets of a copy are placed.
 Demo pictures show layout and text only: glass is judged on a placed widget.
 
 ## Work on it
