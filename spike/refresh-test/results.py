@@ -40,7 +40,8 @@ for run, (interval, requests) in runs.items():
         # The start and end of the run count, so a widget that stops early shows a long gap.
         times = sorted([sent[0], *(t for t, _ in calls), sent[-1]])
         gap = max(b - a for a, b in zip(times, times[1:])) if len(times) > 1 else 0
-        behind, verdict = None, "no screenshot"
+        # Notification Center stays closed during the runs, so only its log is reported.
+        behind, verdict = None, "no screenshot" if place == "desktop" else "not judged"
         if (run, place) in seen:
             shot, counter = seen[run, place]
             last = max(t for t in sent if t <= shot)
