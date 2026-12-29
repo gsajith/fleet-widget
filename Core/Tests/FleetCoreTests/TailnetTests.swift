@@ -115,7 +115,7 @@ private let allThree = status([shed, porch, cellar])
 
 @Test func noDetectedMachineIsContactedUntilAWidgetPicksIt() async throws {
     let runner = TailnetRunner(clock: FakeClock(until: 65)) { _ in allThree }
-    let snapshots = try await run(runner, config: #"{"machines": [{"name": "Attic PC", "ssh": "attic-pc"}]}"#)
+    let snapshots = try await run(runner, config: #"{"machines": [{"name": "Attic PC", "ssh": "attic-pc", "os": "windows"}]}"#)
     #expect(snapshots[65]?.detected?.map(\.name) == ["cellar-box", "porch-laptop", "shed-pc"])
     #expect(snapshots[65]?.machines.map(\.name) == ["Studio Laptop", "Attic PC"])
     #expect(runner.hosts == ["attic-pc"])
