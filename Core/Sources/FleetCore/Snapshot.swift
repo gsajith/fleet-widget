@@ -44,13 +44,15 @@ public struct Machine: Codable, Equatable, Sendable {
     public var lastSeen: Date?
     /// Free on the system's disk, in whole GB as that system counts them: 1000 MB on a Mac, 1024 on Windows.
     public var diskFreeGB: Int?
+    /// The bytes Windows itself calls in use. `ram` adds what the hardware reserves, almost 1 GB. Nil on a Mac.
+    public var ramInUse: Int?
     /// Seconds since the system started, at the last sample.
     public var uptime: Int?
     /// What the agents are called, one for each in the count. Never saved: `CodingKeys` leaves it out.
     public var agentNames: [String]?
 
     private enum CodingKeys: CodingKey {
-        case name, kind, online, ram, vram, agents, lastSeen, diskFreeGB, uptime
+        case name, kind, online, ram, vram, agents, lastSeen, diskFreeGB, ramInUse, uptime
     }
 }
 
@@ -127,9 +129,9 @@ extension Machine {
         return "Last seen \(isThisWeek ? Age.time(lastSeen) : lastSeen.formatted(date: .abbreviated, time: .omitted))"
     }
 
-    /// Such as "39.7 of 64 GB".
+    /// Such as "39.7 of 64 GB". The used part is the one the machine's own system shows.
     public var ramText: String? {
-        ram.map { "\((Double($0.used) / 1_073_741_824).formatted(.number.precision(.fractionLength(1)))) of \($0.installedGB) GB" }
+        ram.map { "\((Double(ramInUse ?? $0.used) / 1_073_741_824).formatted(.number.precision(.fractionLength(1)))) of \($0.installedGB) GB" }
     }
 
     public var diskText: String? { diskFreeGB.map { "\($0.formatted()) GB" } }

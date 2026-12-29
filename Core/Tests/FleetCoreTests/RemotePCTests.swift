@@ -269,3 +269,34 @@ func withoutGPUMemoryTheFigureIsAbsentAndRAMStays(line: String) async throws {
 @Test func theProbeKnowsBothNamesOfTheProcessThatServesAConnection() {
     #expect(RemotePC.probe(agentNames: []).contains("'sshd.exe', 'sshd-session.exe'"))
 }
+
+/// Free bytes, seconds and names of an agent, in the lines after the RAM.
+private let detailLines = "\(ramLine)\ndisk 784000000000\nup 73440\nnames 0 20 c2hlZC1jYW0=\nagents 4 0 System/20 4 claude.exe/21 4 codex.exe"
+private let ramLine = "ram 4194304 33000000 34359738368"
+
+@Test func anOfflinePCKeepsItsDetailsAndARestartLosesOnlyTheNames() async throws {
+    let first = await run(PCRunner(clock: FakeClock(until: 60), line: detailLines) { $0 <= 20 })
+    let offline = try #require(first[60]?.machines[1])
+    #expect(!offline.online && offline.lastSeen == FakeClock.start + 20)
+    #expect(offline.agents == 2 && offline.agentNames == ["shed-cam", "codex"])
+    // 33,000,000 KB usable and 4 GB free: what Task Manager calls in use, without the memory the hardware reserves.
+    let texts = ["27.5 of 32 GB", "730 GB", "20h 24m"]
+    #expect([offline.ramText, offline.diskText, offline.uptimeText] == texts)
+    // What the file holds, read by the next start.
+    let saved = try JSONDecoder().decode(Snapshot.self, from: JSONEncoder().encode(#require(first[60])))
+    let restarted = try #require(await run(PCRunner(clock: FakeClock()) { _ in false }, saved: saved)[0]?.machines[1])
+    #expect([restarted.ramText, restarted.diskText, restarted.uptimeText] == texts)
+    #expect(restarted.agents == 2 && restarted.agentNames == nil)
+}
+
+@Test(arguments: ["disk\nup", "disk -1\nup -1", "disk 99999999999999999999\nup 1.5", "disk \u{0665}\nup \u{0665}"])
+func aDetailThatCannotBeReadIsLeftOut(lines: String) async {
+    let machine = await pcAfterOneSample("\(ramLine)\n\(lines)")
+    #expect(machine?.online == true && machine?.diskText == nil && machine?.uptimeText == nil)
+}
+
+@Test(arguments: ["names", "names 0 20", "names 0 20 ====", "names x", "names 1 20 c2hlZC1jYW0="])
+func aNameThatCannotBeReadLeavesTheProgram(line: String) async {
+    let machine = await pcAfterOneSample("\(ramLine)\n\(line)\nagents 4 0 System/20 4 claude.exe")
+    #expect(machine?.agents == 1 && machine?.agentNames == ["claude"])
+}

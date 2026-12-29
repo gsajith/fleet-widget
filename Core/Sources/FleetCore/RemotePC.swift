@@ -143,6 +143,7 @@ struct RemotePC {
     private var sessions: [(list: Int, agent: AgentProcess)]?
     /// By place of the list and process.
     private var names: [String: String] = [:]
+    private var ramInUse: Int?
     private var diskFreeGB: Int?
     private var uptime: Int?
     private var vram: Memory?
@@ -156,6 +157,7 @@ struct RemotePC {
         ram = saved?.ram
         agents = saved?.agents
         vram = saved?.vram
+        ramInUse = saved?.ramInUse
         diskFreeGB = saved?.diskFreeGB
         uptime = saved?.uptime
         lastSeen = saved?.lastSeen
@@ -172,7 +174,7 @@ struct RemotePC {
             // The PC prints this line with every sample. One that names no adapter removes the figure.
             if let line = lines.last(where: { $0.hasPrefix("vram") }) { vram = Self.gpuMemory(line) }
             if let memory = lines.compactMap(Self.memory).last {
-                ram = memory
+                (ram, ramInUse) = memory
                 // Windows counts a GB as 1024 MB.
                 if let bytes = lines.compactMap({ Self.number($0, after: "disk") }).last { diskFreeGB = bytes / 1_073_741_824 }
                 if let seconds = lines.compactMap({ Self.number($0, after: "up") }).last { uptime = seconds }
@@ -195,7 +197,7 @@ struct RemotePC {
         return Machine(
             name: remote.name, kind: .desktop, online: lastSeen.map { isRecent($0, at: now) } ?? false,
             ram: ram, vram: vram, agents: agents, lastSeen: lastSeen,
-            diskFreeGB: diskFreeGB, uptime: uptime,
+            diskFreeGB: diskFreeGB, ramInUse: ramInUse, uptime: uptime,
             agentNames: sessions?.map { names["\($0.list) \($0.agent.pid)"] ?? $0.agent.program.replacing(/\.exe$/, with: "") })
     }
 
@@ -246,13 +248,13 @@ struct RemotePC {
     /// A line such as "ram 4000000 33000000 34359738368": free and usable KB, then installed bytes.
     /// Like on the Mac, what the hardware reserves counts as used. A PC that does not report what is
     /// installed gives 0, and then the usable memory stands in.
-    private static func memory(_ line: String) -> Memory? {
-        guard let match = line.wholeMatch(of: /ram (\d{1,12}) (\d{1,12}) (\d{1,15})\s*/),
+    private static func memory(_ line: String) -> (ram: Memory, inUse: Int)? {
+        guard let match = line.wholeMatch(of: /ram ([0-9]{1,12}) ([0-9]{1,12}) ([0-9]{1,15})\s*/),
             let free = Int(match.1).map({ $0 * 1024 }), let usable = Int(match.2).map({ $0 * 1024 }),
             let reported = Int(match.3), usable > 0, free <= usable
         else { return nil }
         let installed = max(reported, usable)
-        return Memory(used: installed - free, installed: installed)
+        return Memory(used: installed - free, installed: installed).map { ($0, usable - free) }
     }
 
     /// A line such as "vram 12000000000 17000000000 0 134217728": used and total bytes of each adapter.
