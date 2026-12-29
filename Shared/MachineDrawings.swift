@@ -5,8 +5,9 @@ import SwiftUI
 // Licence of the drawings: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
 
 extension EnvironmentValues {
-    /// Where the copies of the user's pictures are. The screenshots have their own.
-    @Entry var pictures = picturesFolder
+    /// Where the copies of the user's pictures are, when not in the app group folder. The screenshots have
+    /// their own.
+    @Entry var pictures: URL?
 }
 
 /// The user's own picture of a machine, or the drawing when there is none.
@@ -15,7 +16,8 @@ struct MachinePicture: View {
     @Environment(\.pictures) private var folder
 
     var body: some View {
-        if let file = machine.pictureFile(in: folder), let image = NSImage(contentsOf: file) {
+        // Only the app and its widget have the group folder, so nothing asks for it without need.
+        if machine.picture != nil, let file = machine.pictureFile(in: folder ?? picturesFolder), let image = NSImage(contentsOf: file) {
             PhotoOnShadow(image: image)
         } else {
             MachineDrawing(kind: machine.kind)
