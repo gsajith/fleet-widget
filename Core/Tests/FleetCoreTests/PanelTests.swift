@@ -46,6 +46,17 @@ struct PanelTests {
         #expect(CGPoint(x: frame.midX, y: frame.midY) == CGPoint(x: 700, y: 450))
     }
 
+    @Test func theCardsFillThePanelWithoutOverlapping() {
+        for count in 1...8 {
+            let layout = PanelLayout(machines: count)
+            #expect(layout.cards.count == count)
+            #expect(layout.cards.reduce(.null) { $0.union($1) } == CGRect(origin: .zero, size: layout.size))
+            for (index, card) in layout.cards.enumerated() {
+                #expect(layout.cards.dropFirst(index + 1).allSatisfy { !$0.intersects(card) })
+            }
+        }
+    }
+
     @Test func twoSquaresShareAColumn() {
         #expect((1...5).map { PanelLayout(machines: $0).size.width } == [290, 466, 466, 642, 642])
     }
