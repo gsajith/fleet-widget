@@ -85,6 +85,11 @@ fi
 if [ -n "$remove" ]; then
   stop_copy
   if [ -d "$installed" ]; then
+    # Its gear may have turned on Open at login. macOS keeps that entry when only the app goes.
+    # A copy built before the gear ignores the option and would run on, so it is stopped after 5 seconds.
+    for binary in "$installed/Contents/MacOS/"*; do
+      perl -e 'alarm 5; exec @ARGV' "$binary" -removeLoginItem YES || echo "No answer about its login item. If System Settings lists it under Login Items, remove it there." >&2
+    done
     "$lsregister" -u "$installed" > /dev/null || true
     rm -rf "$installed"
   fi
