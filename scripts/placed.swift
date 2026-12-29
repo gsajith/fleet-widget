@@ -1,8 +1,10 @@
 // Prints where Fleet Widget is placed and what VoiceOver reads there. Only reads.
 // Usage: swift scripts/placed.swift [desktop] [notification-center]
 //        swift scripts/placed.swift --drew <app identifier> <stamp>
-// --drew waits up to 60 seconds for a placed widget of that app whose VoiceOver text holds the stamp.
-// It exits 1 when none does. It reads text only, so it cannot see colors, glass, layout or pictures.
+// --drew looks for a placed widget of that app whose VoiceOver text holds the stamp, for up to 60
+// seconds. It exits 0 when one does, 1 when a placed widget does not, 3 when none is placed and 4 when
+// the only ones are in Notification Center and have nothing to read. It reads text only, so it cannot
+// see colors, glass, layout or pictures.
 // Exits 1 when a place named on the command line has no Fleet Widget, 2 when it cannot tell.
 // The terminal needs the Accessibility permission. The output holds this Mac's name.
 import AppKit
@@ -84,6 +86,10 @@ func readSpoken() -> [String: [String]] {
 }
 
 if let drew {
+    if placedWidgets().isEmpty && readSpoken().isEmpty {
+        print("No widget of this copy is placed.")
+        exit(3)
+    }
     let end = Date.now + 60
     var texts: [String]
     repeat {
@@ -94,10 +100,11 @@ if let drew {
         }
         Thread.sleep(forTimeInterval: 2)
     } while Date.now < end
-    // macOS writes the list of placed widgets late, so it only words the message.
-    let why = placedWidgets().isEmpty
-        ? "No widget of this copy is placed."
-        : texts.isEmpty ? "The placed widget has no text to read." : "The placed widget still shows something older."
+    if texts.isEmpty && placedWidgets()[places[0]] == nil {
+        print("Cannot check: the widget in Notification Center has no text to read. Open Notification Center.")
+        exit(4)
+    }
+    let why = texts.isEmpty ? "The placed widget has no text to read." : "The placed widget still shows something older."
     FileHandle.standardError.write(Data("Not drawn: \(why)\n".utf8))
     exit(1)
 }

@@ -1,9 +1,11 @@
 #!/bin/bash
 # `./run.sh preview`: installs a second app beside the real one, with its own identifier and app group
-# and the made-up machines, and says "ready" once a placed widget of it shows the new build.
+# and the made-up machines, and says "ready" once a placed widget of it shows the new build. While no
+# widget of the copy is placed, it prints how to add one and leaves the check to the next run.
 # `./run.sh preview --remove` removes that copy and its data.
 # PREVIEW_NAME=Other makes a further copy, with its own app, identifier and data.
-# Exits 1 when the build fails, the widget did not draw or data is left over.
+# Exits non-zero when the build fails, a placed widget did not draw, the check cannot run or data is
+# left over.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -21,6 +23,15 @@ id=dev.fleetwidget.$name
 installed="$HOME/Applications/Fleet Widget $word.app"
 derived=$PWD/build/$name
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+
+# Another app may have the file name already, such as a trial made by hand. Leave it alone.
+if [ -d "$installed" ]; then
+  found=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$installed/Contents/Info.plist" 2> /dev/null) || found=
+  if [ "$found" != "$id" ]; then
+    echo "$installed is not this command's copy. Choose another PREVIEW_NAME." >&2
+    exit 2
+  fi
+fi
 
 # Stops the copy's app and widget processes. The path keeps every other app out of it.
 stop_copy() {
@@ -83,8 +94,14 @@ pkill -U "$UID" -f "^$installed/Contents/PlugIns/" || true
 # The app saves the made-up machines as it starts and asks the widget to reload.
 open -g "$installed"
 
-if ! swift scripts/placed.swift --drew "$id" "$stamp"; then
-  echo "Not ready. Right-click the desktop, choose Edit Widgets, add Fleet Widget $word, then run this again." >&2
-  exit 1
-fi
-echo "Fleet Widget $word is ready."
+checked=0
+swift scripts/placed.swift --drew "$id" "$stamp" || checked=$?
+case $checked in
+  0) echo "Fleet Widget $word is ready." ;;
+  3)
+    echo "Installed, not checked yet. Right-click the desktop, choose Edit Widgets and add Fleet Widget $word."
+    echo "Then run this again: that run checks that the widget drew."
+    ;;
+  4) echo "Installed, not checked." ;;
+  *) exit "$checked" ;;
+esac
