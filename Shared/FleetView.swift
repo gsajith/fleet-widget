@@ -71,7 +71,8 @@ struct MachineCard: View {
         .overlay(alignment: .topLeading) { status.padding(14) }
         .background { CardGlass() }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(machine.sentence)
+        // The preview's check reads the stamp here, to tell this build's drawing from an older one.
+        .accessibilityLabel(machine.sentence + (previewStamp.map { ", preview \($0)" } ?? ""))
     }
 
     /// A filled dot while online and a ring while offline. The shape has to tell them apart, because

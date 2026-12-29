@@ -28,6 +28,12 @@ under Settings, Accounts.
 
 `./run.sh demo` shows made-up machines instead. `pkill -x FleetWidget` stops the app.
 
+`./run.sh preview` installs a second app, Fleet Widget Preview, with made-up machines and its own data,
+and leaves the real one alone. It says "ready" once a placed widget of the copy shows the new build, so
+add that widget to the desktop the first time. It reads the widget's VoiceOver text, which needs the
+Accessibility permission for your terminal. `./run.sh preview --remove` removes the copy and its data.
+Demo pictures show layout and text only: glass is judged on a placed widget.
+
 ## Work on it
 
 - `swift test --package-path Core` runs the tests.

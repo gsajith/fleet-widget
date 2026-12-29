@@ -5,7 +5,9 @@
 	<key>AppGroup</key>
 	<string>$(APP_GROUP)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Fleet Widget</string>
+	<string>Fleet Widget$(NAME_LABEL)</string>
+	<key>PreviewStamp</key>
+	<string>$(PREVIEW_STAMP)</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>

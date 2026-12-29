@@ -1,11 +1,16 @@
 // Prints where Fleet Widget is placed and what VoiceOver reads there. Only reads.
 // Usage: swift scripts/placed.swift [desktop] [notification-center]
+//        swift scripts/placed.swift --drew <app identifier> <stamp>
+// --drew waits up to 60 seconds for a placed widget of that app whose VoiceOver text holds the stamp.
+// It exits 1 when none does. It reads text only, so it cannot see colors, glass, layout or pictures.
 // Exits 1 when a place named on the command line has no Fleet Widget, 2 when it cannot tell.
 // The terminal needs the Accessibility permission. The output holds this Mac's name.
 import AppKit
 import ApplicationServices
 
-let appID = "dev.fleetwidget.app"
+let arguments = Array(CommandLine.arguments.dropFirst())
+let drew = arguments.first == "--drew" ? (app: arguments.dropFirst().first ?? "", stamp: arguments.last ?? "") : nil
+let appID = drew?.app ?? "dev.fleetwidget.app"
 let places = ["desktop", "notification-center"]
 
 func stop(_ message: String) -> Never {
@@ -13,7 +18,8 @@ func stop(_ message: String) -> Never {
     exit(2)
 }
 
-let wanted = CommandLine.arguments.dropFirst()
+if drew != nil && arguments.count != 3 { stop("Usage: swift scripts/placed.swift --drew <app identifier> <stamp>") }
+let wanted = drew == nil ? arguments : []
 if let unknown = wanted.first(where: { !places.contains($0) }) {
     stop("Unknown place \"\(unknown)\". Use \(places.joined(separator: " or ")).")
 }
@@ -32,13 +38,16 @@ guard let widgets = plist(try? Data(contentsOf: store))?["widgets"] as? [String:
     let desktopLayout = widgets["DesktopWidgetPlacementStorage"] as? Data
 else { stop(unreadable) }
 
-var count: [String: Int] = [:]
-for data in instances {
-    guard let instance = plist(data), let id = instance["uuid"] as? String,
-        let objects = plist(instance["widget"] as? Data)?["$objects"] as? [Any]
-    else { stop(unreadable) }
-    guard objects.contains(where: { $0 as? String == appID }) else { continue }
-    count[desktopLayout.range(of: Data(id.utf8)) == nil ? places[1] : places[0], default: 0] += 1
+func placedWidgets() -> [String: Int] {
+    var count: [String: Int] = [:]
+    for data in instances {
+        guard let instance = plist(data), let id = instance["uuid"] as? String,
+            let objects = plist(instance["widget"] as? Data)?["$objects"] as? [Any]
+        else { stop(unreadable) }
+        guard objects.contains(where: { $0 as? String == appID }) else { continue }
+        count[desktopLayout.range(of: Data(id.utf8)) == nil ? places[1] : places[0], default: 0] += 1
+    }
+    return count
 }
 
 // What VoiceOver reads. A widget on the desktop is a window of its own.
@@ -53,8 +62,7 @@ func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
 func children(_ element: AXUIElement) -> [AXUIElement] {
     attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
 }
-var spoken: [String: [String]] = [:]
-func read(_ element: AXUIElement, in place: String, insideWidget: Bool) {
+func read(_ element: AXUIElement, in place: String, insideWidget: Bool, into spoken: inout [String: [String]]) {
     let identifier = attribute(element, kAXIdentifierAttribute) as? String ?? ""
     let isWidget = identifier.hasPrefix("widget-local:\(appID):")
     if insideWidget {
@@ -62,14 +70,40 @@ func read(_ element: AXUIElement, in place: String, insideWidget: Bool) {
             .lazy.compactMap { attribute(element, $0) as? String }.first { !$0.isEmpty }
         if let text { spoken[place, default: []].append(text) }
     }
-    for child in children(element) { read(child, in: place, insideWidget: insideWidget || isWidget) }
+    for child in children(element) { read(child, in: place, insideWidget: insideWidget || isWidget, into: &spoken) }
 }
-for app in NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui") {
-    for window in children(AXUIElementCreateApplication(app.processIdentifier)) {
-        let isDesktop = attribute(window, kAXTitleAttribute) as? String == "Fleet Widget"
-        read(window, in: isDesktop ? places[0] : places[1], insideWidget: false)
+func readSpoken() -> [String: [String]] {
+    var spoken: [String: [String]] = [:]
+    for app in NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui") {
+        for window in children(AXUIElementCreateApplication(app.processIdentifier)) {
+            let isDesktop = attribute(window, kAXTitleAttribute) as? String == "Fleet Widget"
+            read(window, in: isDesktop ? places[0] : places[1], insideWidget: false, into: &spoken)
+        }
     }
+    return spoken
 }
+
+if let drew {
+    let end = Date.now + 60
+    var texts: [String]
+    repeat {
+        texts = readSpoken().values.flatMap { $0 }
+        if texts.contains(where: { $0.contains(drew.stamp) }) {
+            print("Drawn: a placed widget shows this build.")
+            exit(0)
+        }
+        Thread.sleep(forTimeInterval: 2)
+    } while Date.now < end
+    // macOS writes the list of placed widgets late, so it only words the message.
+    let why = placedWidgets().isEmpty
+        ? "No widget of this copy is placed."
+        : texts.isEmpty ? "The placed widget has no text to read." : "The placed widget still shows something older."
+    FileHandle.standardError.write(Data("Not drawn: \(why)\n".utf8))
+    exit(1)
+}
+
+let count = placedWidgets()
+let spoken = readSpoken()
 
 for place in places {
     guard let placed = count[place] else {
