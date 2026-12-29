@@ -18,7 +18,7 @@ You need macOS 26, Xcode 27 and an "Apple Development" signing certificate, whic
 under Settings, Accounts.
 
 1. `cp Local.example.xcconfig Local.xcconfig`, then put your team identifier in it. Git ignores it.
-2. `./run.sh`
+2. `./run.sh` builds the app, installs it in `~/Applications` and starts it.
 3. Right-click the desktop, choose Edit Widgets, and add Fleet Widget.
 
 `./run.sh demo` shows made-up machines instead. `pkill -x FleetWidget` stops the app.
@@ -26,8 +26,10 @@ under Settings, Accounts.
 ## Work on it
 
 - `swift test --package-path Core` runs the tests.
-- `build/dd/Build/Products/Release/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots <folder>`
-  draws the demo widget to PNG files, in light and dark.
+- `~/Applications/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots <folder>` draws the demo
+  widget to PNG files, in light and dark.
+- `swift scripts/placed.swift desktop notification-center` checks that the widget is placed there.
+- `scripts/check-ram.py` checks the app's RAM figure against Activity Monitor, open on its Memory tab.
 
 | Folder | What it holds |
 |---|---|

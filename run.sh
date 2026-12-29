@@ -1,5 +1,6 @@
 #!/bin/bash
-# Builds Fleet Widget and starts it in the background, replacing the one that runs.
+# Builds Fleet Widget, installs it in ~/Applications and starts it in the background, replacing the
+# one that runs. The placed widgets belong to the installed copy, so they outlive this checkout.
 # Usage: ./run.sh [demo]    demo shows made-up machines
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -16,10 +17,20 @@ if ! xcodebuild -project FleetWidget.xcodeproj -scheme FleetWidget -configuratio
   exit 1
 fi
 
+# The build registers its own copy with macOS. Drop that, so only the installed one provides the widget.
+built=$PWD/build/dd/Build/Products/Release/FleetWidget.app
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+  -u "$built" > /dev/null || true
+
 if pkill -U "$UID" -x FleetWidget; then
   while pgrep -U "$UID" -xq FleetWidget; do sleep 0.1; done
 fi
+installed=$HOME/Applications/FleetWidget.app
+mkdir -p "$HOME/Applications"
+rm -rf "$installed"
+ditto "$built" "$installed"
+
 args=()
 [ "${1:-}" = demo ] && args=(--args -demo YES)
-open -g build/dd/Build/Products/Release/FleetWidget.app ${args[@]+"${args[@]}"}
+open -g "$installed" ${args[@]+"${args[@]}"}
 echo "Fleet Widget is running in the background. Stop it with: pkill -x FleetWidget"

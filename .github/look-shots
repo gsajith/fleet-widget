@@ -1,0 +1,4 @@
+# Draws every state of the widget into $LOOK_OUT, for a check that a commit left the look unchanged.
+# One line, because it also runs on commits older than this file. It needs no signing team, and it
+# drops the copy that the build registers with macOS.
+xcodebuild -project FleetWidget.xcodeproj -scheme FleetWidget -configuration Release -destination 'platform=macOS' -derivedDataPath build/shots CODE_SIGNING_ALLOWED=NO build && { /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$PWD/build/shots/Build/Products/Release/FleetWidget.app" || true; } && build/shots/Build/Products/Release/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots "$LOOK_OUT"
