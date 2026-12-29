@@ -60,7 +60,7 @@ private let growCurve = Animation.smooth(duration: growTime)
         // The snapshot is an old one then, and the widget names the mistake. Closing hands the keyboard back.
         guard snapshot.problem == nil else { return close() }
         content.machines = snapshot.machines(startingWith: machine)
-        content.layout = PanelLayout(machines: content.machines.count)
+        content.layout = PanelLayout(machines: content.machines, room: place.screen.height)
         content.actions = menu.actions
         let panel = content.layout.frame(near: place.point, in: place.screen)
         let square = CGRect(origin: place.point, size: .zero).insetBy(dx: -PanelLayout.square / 2, dy: -PanelLayout.square / 2)
@@ -140,7 +140,7 @@ class PanelWindow: NSPanel {
 /// What the panel draws. Points count from the window's top left corner.
 @Observable @MainActor private final class PanelContent {
     var machines: [Machine] = []
-    var layout = PanelLayout(machines: 0)
+    var layout = PanelLayout(machines: [])
     /// The menu's entries, as actions for VoiceOver.
     var actions: [String] = []
     var isOpen = false
@@ -176,6 +176,7 @@ struct PanelCards<Backing: View>: View {
     /// What VoiceOver offers on every card.
     var actions: [String] = []
     var perform: (String) -> Void = { _ in }
+    var scrolls = true
     @ViewBuilder let glass: () -> Backing
 
     var body: some View {
@@ -187,6 +188,8 @@ struct PanelCards<Backing: View>: View {
                     frame: start.map { CGRect(origin: $0, size: CGSize(width: PanelLayout.square, height: PanelLayout.square)) } ?? place,
                     // The first card is there at once and the others come out from behind it.
                     shown: index == 0 ? shown * 3 : shown,
+                    listHeight: layout.listHeight(of: machine),
+                    scrolls: scrolls,
                     glass: glass)
                     // Not on the whole panel: that stretches the squares' buttons over it for VoiceOver.
                     .accessibilityActions {
@@ -214,6 +217,8 @@ private struct GrowingCard<Backing: View>: View, @MainActor Animatable {
     let machine: Machine
     var frame: CGRect
     var shown: Double
+    let listHeight: CGFloat
+    let scrolls: Bool
     @ViewBuilder let glass: () -> Backing
 
     var animatableData: AnimatablePair<CGRect.AnimatableData, Double> {
@@ -235,8 +240,11 @@ private struct GrowingCard<Backing: View>: View, @MainActor Animatable {
                     .opacity(max(1 - growth, 0))
             }
             if growth > 0 {
-                MachineCard(machine: machine, size: .large, lit: false)
-                    .frame(width: PanelLayout.large.width, height: PanelLayout.large.height)
+                VStack(spacing: 0) {
+                    MachineCard(machine: machine, size: .large, lit: false)
+                        .frame(width: PanelLayout.large.width, height: PanelLayout.large.height)
+                    MachineDetails(machine: machine, listHeight: listHeight, scrolls: scrolls)
+                }
                     .scaleEffect(frame.width / PanelLayout.large.width, anchor: .topLeading)
                     .opacity(min(growth, 1))
             }

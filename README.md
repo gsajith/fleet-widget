@@ -69,7 +69,7 @@ checkout. Git also ignores a `local/` folder.
 The app keeps one SSH connection to each PC open. It sends a PowerShell script through standard input,
 which reads the PC's memory, GPU memory, free disk space and uptime every 5 seconds and its processes every 30, and
 writes nothing there. For the names of the agents it also reads Claude Code's session records and, in WSL, the
-folders that agents work in. It looks inside the WSL 2 distributions that are running and leaves a stopped one stopped. When WSL
+folders that processes work in. The PC sends back only those of agents. It looks inside the WSL 2 distributions that are running and leaves a stopped one stopped. When WSL
 does not answer, the card shows no agent count. The script ends when the
 connection does, and the connection ends when the app does. A PC that gave no sample for 30 seconds
 turns grey and says when it was last seen. The app keeps trying it, and waits at most 60 seconds after

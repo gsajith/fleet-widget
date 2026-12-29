@@ -131,6 +131,11 @@ extension Machine {
         return "Last seen \(isThisWeek ? Age.time(lastSeen) : lastSeen.formatted(date: .abbreviated, time: .omitted))"
     }
 
+    /// The figures under the panel's large card. One that could not be read is left out.
+    public var figures: [(label: String, value: String)] {
+        [("RAM used", ramText), ("Disk free", diskText), ("Uptime", uptimeText)].compactMap { label, value in value.map { (label, $0) } }
+    }
+
     /// Such as "39.7 of 64 GB". The used part is the one the machine's own system shows.
     public var ramText: String? {
         ram.map { "\((Double(ramInUse ?? $0.used) / 1_073_741_824).formatted(.number.precision(.fractionLength(1)))) of \($0.installedGB) GB" }
@@ -211,16 +216,17 @@ extension Snapshot {
                 Machine(
                     name: "Studio Laptop", kind: .laptop, online: true,
                     ram: Memory(used: 42_600_000_000, installed: 64 * 1_073_741_824, history: demoHour(endsAt: 0.62)),
-                    agents: 4),
+                    agents: 4, diskFreeGB: 412, uptime: 533_520,
+                    agentNames: ["Fix the login redirect", "recipe-box", "Write release notes for the spring version", "Hermes"]),
                 Machine(
                     name: "Attic PC", kind: .desktop, online: true,
                     ram: Memory(used: 13_100_000_000, installed: 32 * 1_073_741_824, history: demoHour(endsAt: 0.38)),
                     vram: Memory(used: 12_200_000_000, installed: 16 * 1_073_741_824, history: demoHour(endsAt: 0.71)),
-                    agents: 1),
+                    agents: 1, diskFreeGB: 731, uptime: 68_640, agentNames: ["shed-cam"]),
                 Machine(
                     name: "Garage PC", kind: .desktop, online: false,
                     ram: Memory(used: 29_400_000_000, installed: 32 * 1_073_741_824, history: demoHour(endsAt: 0.86)),
-                    lastSeen: Date(timeIntervalSince1970: 1_780_000_000)),
+                    lastSeen: Date(timeIntervalSince1970: 1_780_000_000), diskFreeGB: 96, uptime: 11_220),
             ])
     }
 

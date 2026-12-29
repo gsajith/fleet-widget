@@ -150,10 +150,16 @@ struct MachineCard: View {
     /// Full white on dark glass, where `.primary` looks grey. The clear and tinted appearances color
     /// the text themselves.
     private var strong: Color {
-        renderingMode != .fullColor ? .primary : scheme == .dark ? .white : .black.opacity(0.88)
+        renderingMode != .fullColor ? .primary : scheme.strong
     }
 
-    private var quiet: Color { strong.opacity(scheme == .dark ? 0.74 : 0.7) }
+    private var quiet: Color { strong.opacity(scheme.quiet) }
+}
+
+extension ColorScheme {
+    /// The color of text and lines on glass, and how much of it the quiet ones have.
+    var strong: Color { self == .dark ? .white : .black.opacity(0.88) }
+    var quiet: Double { self == .dark ? 0.74 : 0.7 }
 }
 
 /// The measures of a card: the widget's square, or the large card of the panel.
@@ -187,7 +193,7 @@ enum CardSize {
 extension View {
     /// What a machine that is away still shows, without color and faded as one picture so that nothing shows through. The line
     /// that says when it was last seen keeps its color.
-    @ViewBuilder fileprivate func grey(_ away: Bool) -> some View {
+    @ViewBuilder func grey(_ away: Bool) -> some View {
         if away { compositingGroup().saturation(0).opacity(0.5) } else { self }
     }
 }
