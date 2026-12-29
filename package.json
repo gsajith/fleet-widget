@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prepare": "husky"
+    "prepare": "husky",
+    "test": "swift test --package-path Core"
   },
   "devDependencies": {
     "@commitlint/cli": "20.5.3",

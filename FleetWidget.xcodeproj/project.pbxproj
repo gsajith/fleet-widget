@@ -1,0 +1,390 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		F1EE70000000000000000001 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F1EE70000000000000000021,
+				F1EE70000000000000000022,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F1EE70000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				F1EE70000000000000000008,
+				F1EE70000000000000000009,
+				F1EE7000000000000000000A,
+				F1EE7000000000000000000B,
+				F1EE7000000000000000000C,
+				F1EE7000000000000000000D,
+				F1EE7000000000000000000E,
+				F1EE7000000000000000000F,
+				F1EE70000000000000000010,
+				F1EE70000000000000000004,
+			);
+			sourceTree = "<group>";
+		};
+		F1EE70000000000000000003 = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Core;
+		};
+		F1EE70000000000000000004 = {
+			isa = PBXGroup;
+			children = (
+				F1EE70000000000000000011,
+				F1EE70000000000000000012,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		F1EE70000000000000000005 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F1EE7000000000000000001F;
+			buildPhases = (
+				F1EE70000000000000000015,
+				F1EE70000000000000000016,
+				F1EE7000000000000000001C,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F1EE7000000000000000001E,
+			);
+			fileSystemSynchronizedGroups = (
+				F1EE70000000000000000008,
+				F1EE7000000000000000000A,
+			);
+			name = FleetWidget;
+			packageProductDependencies = (
+				F1EE70000000000000000013,
+			);
+			productName = FleetWidget;
+			productReference = F1EE70000000000000000011;
+			productType = "com.apple.product-type.application";
+		};
+		F1EE70000000000000000006 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F1EE70000000000000000020;
+			buildPhases = (
+				F1EE70000000000000000019,
+				F1EE7000000000000000001A,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				F1EE70000000000000000009,
+				F1EE7000000000000000000A,
+			);
+			name = FleetWidgetExtension;
+			packageProductDependencies = (
+				F1EE70000000000000000017,
+			);
+			productName = FleetWidgetExtension;
+			productReference = F1EE70000000000000000012;
+			productType = "com.apple.product-type.app-extension";
+		};
+		F1EE70000000000000000007 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2710;
+			};
+			buildConfigurationList = F1EE70000000000000000001;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = F1EE70000000000000000002;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				F1EE70000000000000000003,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = F1EE70000000000000000004;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F1EE70000000000000000005,
+				F1EE70000000000000000006,
+			);
+		};
+		F1EE70000000000000000008 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
+		F1EE70000000000000000009 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Widget;
+			sourceTree = "<group>";
+		};
+		F1EE7000000000000000000A = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		F1EE7000000000000000000B = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Config.xcconfig;
+			sourceTree = "<group>";
+		};
+		F1EE7000000000000000000C = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Local.example.xcconfig;
+			sourceTree = "<group>";
+		};
+		F1EE7000000000000000000D = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = App.plist;
+			sourceTree = "<group>";
+		};
+		F1EE7000000000000000000E = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = App.entitlements;
+			sourceTree = "<group>";
+		};
+		F1EE7000000000000000000F = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Widget.plist;
+			sourceTree = "<group>";
+		};
+		F1EE70000000000000000010 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = Widget.entitlements;
+			sourceTree = "<group>";
+		};
+		F1EE70000000000000000011 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = FleetWidget.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		F1EE70000000000000000012 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = FleetWidgetExtension.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		F1EE70000000000000000013 = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FleetCore;
+		};
+		F1EE70000000000000000014 = {
+			isa = PBXBuildFile;
+			productRef = F1EE70000000000000000013;
+		};
+		F1EE70000000000000000015 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1EE70000000000000000016 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F1EE70000000000000000014,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1EE70000000000000000017 = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FleetCore;
+		};
+		F1EE70000000000000000018 = {
+			isa = PBXBuildFile;
+			productRef = F1EE70000000000000000017;
+		};
+		F1EE70000000000000000019 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1EE7000000000000000001A = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F1EE70000000000000000018,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1EE7000000000000000001B = {
+			isa = PBXBuildFile;
+			fileRef = F1EE70000000000000000012;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+				);
+			};
+		};
+		F1EE7000000000000000001C = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				F1EE7000000000000000001B,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1EE7000000000000000001D = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F1EE70000000000000000007;
+			proxyType = 1;
+			remoteGlobalIDString = F1EE70000000000000000006;
+			remoteInfo = FleetWidgetExtension;
+		};
+		F1EE7000000000000000001E = {
+			isa = PBXTargetDependency;
+			target = F1EE70000000000000000006;
+			targetProxy = F1EE7000000000000000001D;
+		};
+		F1EE7000000000000000001F = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F1EE70000000000000000023,
+				F1EE70000000000000000024,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F1EE70000000000000000020 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F1EE70000000000000000025,
+				F1EE70000000000000000026,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F1EE70000000000000000021 = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F1EE7000000000000000000B;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				GCC_OPTIMIZATION_LEVEL = 0;
+			};
+			name = Debug;
+		};
+		F1EE70000000000000000022 = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F1EE7000000000000000000B;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		F1EE70000000000000000023 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = App.entitlements;
+				INFOPLIST_FILE = App.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.fleetwidget.app;
+			};
+			name = Debug;
+		};
+		F1EE70000000000000000024 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = App.entitlements;
+				INFOPLIST_FILE = App.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.fleetwidget.app;
+			};
+			name = Release;
+		};
+		F1EE70000000000000000025 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Widget.entitlements;
+				INFOPLIST_FILE = Widget.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.fleetwidget.app.widget;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		F1EE70000000000000000026 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Widget.entitlements;
+				INFOPLIST_FILE = Widget.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.fleetwidget.app.widget;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+	};
+	rootObject = F1EE70000000000000000007;
+}

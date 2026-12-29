@@ -1,0 +1,3 @@
+// Copy this file to Local.xcconfig and put your own team identifier here. To find it, open
+// Keychain Access, double-click your "Apple Development" certificate and read Organizational Unit.
+DEVELOPMENT_TEAM = ABCDE12345
