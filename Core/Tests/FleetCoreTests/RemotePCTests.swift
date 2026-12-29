@@ -231,7 +231,7 @@ private let gpu = "vram 12884901888 17179869184"
     #expect(machine.ram?.percent == 88)
 }
 
-@Test(arguments: ["vram 104857600 536000000 12884901888 17179869184", "vram 12884901888 17179869184 6000000000 8589934592"])
+@Test(arguments: ["vram 6000000000 8589934592 12884901888 17179869184", "vram 12884901888 17179869184 6000000000 8589934592"])
 func theAdapterWithTheMostMemoryCounts(line: String) async {
     let machine = await pcAfterOneSample("ram 4194304 33000000 34359738368\n\(line)")
     #expect(machine?.vram?.used == 12_884_901_888)
