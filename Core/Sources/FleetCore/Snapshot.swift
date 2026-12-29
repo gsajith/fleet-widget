@@ -42,6 +42,8 @@ public struct Machine: Codable, Equatable, Sendable {
     public var agents: Int?
     /// When a remote machine last answered. Nil on this Mac, and on a machine that never did.
     public var lastSeen: Date?
+    /// The file name of the user's own picture, a small copy in the app group folder. Nil without one.
+    public var picture: String?
 }
 
 /// Used and installed memory in bytes. The card's percentage and size are made from these two.
