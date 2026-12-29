@@ -15,8 +15,12 @@ struct RemotePC {
     /// `agentNames` and `hermes` go in as Base64, whose letters cannot end the quotes around it, so PowerShell never reads them
     /// as code. That also keeps the text of `hermes` out of the probe's own command lines. The probe and the shell that `sshd`
     /// started it from are still left out, for a text such as "powershell".
+    ///
+    /// PowerShell loads a cmdlet's module when it is first used, and looks in a folder of the user before the
+    /// system's. So the first statement, which uses no cmdlet, leaves only the folder PowerShell came with.
     static func probe(agentNames: Set<String>, hermes: String? = nil) -> String {
         [
+            "$env:PSModulePath = \"$PSHOME/Modules\"",
             "$ProgressPreference = 'SilentlyContinue'",
             "$id = $PID",
             "do { $p = Get-CimInstance Win32_Process -Filter \"ProcessId=$id\"; $id = $p.ParentProcessId } while ($p -and $p.Name -notin 'sshd.exe', 'sshd-session.exe')",
@@ -247,7 +251,8 @@ struct RemotePC {
         ]
         // No agent, X11 or Kerberos forwarding, and no terminal, whatever the SSH config says.
         return ["-axkT"] + options.flatMap { ["-o", $0] }
-            + ["--", alias, "powershell -NoProfile -NonInteractive -Command -"]
+            // The full path, because `cmd.exe` looks for a bare name in the folder of the user first.
+            + ["--", alias, #"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command -"#]
     }
 
     /// The sessions in a line that `writeAgents` describes. Nil when one list is missing or unreadable, so

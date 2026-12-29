@@ -114,10 +114,16 @@ func aMissingListLeavesTheCountOutAndKeepsTheMemory(line: String) async throws {
 
 // MARK: - The probe itself
 
-private let powerShell: String? =
-    ([URL(filePath: #filePath).appending(path: "../../../../build/pwsh").standardized.path]
-    + (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init))
-    .map { $0 + "/pwsh" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+/// Without it the tests of the probe are skipped, and the last line of the test output says so.
+private let powerShell: String? = {
+    let found = ([URL(filePath: #filePath).appending(path: "../../../../build/pwsh").standardized.path]
+        + (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init))
+        .map { $0 + "/pwsh" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+    if found == nil {
+        atexit { fputs("\n!!! SKIPPED: the PC probe was NOT tested, because PowerShell 7 is not installed. See docs/development.md.\n", stderr) }
+    }
+    return found
+}()
 
 /// Runs the probe in PowerShell on this Mac for some loops, with made-up processes and a `wsl.exe` that
 /// answers with `list` and `processes`, shell commands. Returns the lines with the seconds since the start,

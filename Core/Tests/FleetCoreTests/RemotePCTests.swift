@@ -159,7 +159,7 @@ func aGarbledLineIsNoSample(line: String) async {
     #expect(start.arguments.contains("-axkT"))
     #expect(start.arguments.contains("StrictHostKeyChecking=yes"))
     // The alias comes after the options have ended.
-    #expect(start.arguments.suffix(3) == ["--", "secret-alias", "powershell -NoProfile -NonInteractive -Command -"])
+    #expect(start.arguments.suffix(3) == ["--", "secret-alias", #"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command -"#])
     #expect(start.input == RemotePC.probe(agentNames: ["claude", "codex"]))
     #expect(!start.input.contains("\n"))
 }
@@ -265,6 +265,14 @@ func withoutGPUMemoryTheFigureIsAbsentAndRAMStays(line: String) async throws {
     let second = await run(PCRunner(clock: clock, line: "\(ram)\nvram 4294967296 17179869184") { _ in true }, saved: first[65])
     #expect(second[185]?.machines[1].vram?.history == [0.75, 0.75, nil, 0.25])
     #expect(second[185]?.machines[1].ram?.history == [0.875, 0.875, nil, 0.875])
+}
+
+/// Before any cmdlet, because PowerShell loads a cmdlet's module when it is first used.
+@Test func theProbeFirstLimitsModulesToTheSystemFolder() {
+    let probe = RemotePC.probe(agentNames: ["claude"])
+    #expect(probe.hasPrefix("$env:PSModulePath = \"$PSHOME/Modules\"; "))
+    #expect(probe.count { $0 == "\n" } == 0)
+    #expect(probe.ranges(of: "PSModulePath").count == 1)
 }
 
 @Test func theProbeKnowsBothNamesOfTheProcessThatServesAConnection() {
