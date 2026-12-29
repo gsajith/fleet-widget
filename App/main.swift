@@ -5,7 +5,7 @@ import WidgetKit
 
 // The background process: it samples the machines and saves each snapshot for the widget.
 // Launch arguments, passed after `open FleetWidget.app --args`:
-//   -demo YES              show made-up machines instead of this Mac
+//   -demo YES              show made-up machines instead of the real ones
 //   -screenshots <folder>  draw demo widgets to PNG files, then quit
 // The preview copy always shows the made-up machines, however it is started.
 
@@ -50,9 +50,18 @@ if UserDefaults.standard.bool(forKey: "demo") || previewStamp != nil {
     // Demo mode shows nothing of the real Mac.
     save(.demo())
 } else {
+    var config = Config()
+    var problem: Config.Problem?
+    do {
+        config = try Config(contentsOf: .applicationSupportDirectory.appending(path: "FleetWidget/config.json"))
+    } catch {
+        problem = error
+    }
+    let collector = Collector(
+        runner: SystemCommandRunner(), clock: SystemClock(), config: config, problem: problem,
+        saved: Snapshot(contentsOf: SnapshotFile.url))
     Task {
-        await Collector(runner: SystemCommandRunner(), clock: SystemClock())
-            .run { save($0) }
+        await collector.run { save($0) }
     }
 }
 app.run()

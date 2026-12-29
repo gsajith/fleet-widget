@@ -22,6 +22,18 @@ func saveScreenshots(to folder: URL) throws {
     let laptop = machines[0], pc = machines[1]
     var offline = pc
     offline.online = false
+    offline.lastSeen = .now - 3 * 60 * 60
+    // What a remote PC shows so far: no agents and no VRAM.
+    let remoteOffline = machines[2]
+    var remote = remoteOffline
+    remote.online = true
+    var yesterday = remoteOffline
+    yesterday.lastSeen = .now - 30 * 60 * 60
+    var neverReached = remoteOffline
+    neverReached.ram = nil
+    neverReached.lastSeen = nil
+    var longName = laptop
+    longName.name = "Somebody's Extra Long Laptop Name"
     // What a machine shows outside demo mode.
     var unrecorded = laptop
     unrecorded.ram?.history = nil
@@ -31,6 +43,9 @@ func saveScreenshots(to folder: URL) throws {
         ("no-history", [.machine(unrecorded)]),
         // The clear and tinted appearances of macOS.
         ("one-color", [.machine(laptop), .machine(offline)]),
+        ("remote-pc", [.machine(remote), .machine(remoteOffline), .machine(yesterday), .machine(neverReached)]),
+        ("long-name", [.machine(longName)]),
+        ("config-problem", [.problem("\"ssh\" in machine 2 is missing.")]),
         ("messages", [.none, .removed(name: pc.name)]),
     ]
     for (name, readings) in states {

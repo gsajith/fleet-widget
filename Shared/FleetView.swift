@@ -11,6 +11,7 @@ struct FleetView: View {
         switch reading {
         case .machine(let machine): MachineCard(machine: machine)
         case .removed(let name): message(name, "Removed from your machines.", stamp: previewStamp)
+        case .problem(let text): message("Check config.json", text, stamp: previewStamp)
         case .none: message("No readings yet", "Open Fleet Widget to start.")
         }
     }
@@ -57,10 +58,10 @@ struct MachineCard: View {
                     .fixedSize()
                 }
             }
-            .foregroundStyle(strong)
+            .foregroundStyle(figures)
             .frame(height: 18)
             .padding(.top, 10)
-            Text(machine.sizes ?? "").font(.caption).fontWeight(.medium).foregroundStyle(quiet)
+            Text(machine.seen() ?? machine.sizes ?? "").font(.caption).fontWeight(.medium).foregroundStyle(quiet)
                 .frame(height: 12)
                 .padding(.top, 2)
             HStack(spacing: 8) {
@@ -84,10 +85,12 @@ struct MachineCard: View {
         if renderingMode == .fullColor {
             // Reaches a little into the space above and below.
             MachineDrawing(kind: machine.kind).padding(.vertical, -3)
+                .grayscale(machine.online ? 0 : 1)
+                .opacity(machine.online ? 1 : 0.5)
         } else {
             Image(systemName: machine.kind == .laptop ? "laptopcomputer" : "desktopcomputer")
                 .font(.system(size: 42, weight: .light))
-                .foregroundStyle(strong)
+                .foregroundStyle(figures)
         }
     }
 
@@ -110,11 +113,11 @@ struct MachineCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 1) {
                 Text(label).font(.caption).fontWeight(.medium).foregroundStyle(quiet)
                 Spacer(minLength: 0)
-                Text("\(memory.percent)%").font(.callout).fontWeight(.semibold).monospacedDigit().foregroundStyle(strong)
+                Text("\(memory.percent)%").font(.callout).fontWeight(.semibold).monospacedDigit().foregroundStyle(figures)
                     .minimumScaleFactor(0.85)
             }
             .frame(height: 14)
-            Sparkline(points: memory.history ?? [], color: strong)
+            Sparkline(points: memory.history ?? [], color: figures)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -124,6 +127,9 @@ struct MachineCard: View {
     private var strong: Color {
         renderingMode != .fullColor ? .primary : scheme == .dark ? .white : .black.opacity(0.88)
     }
+
+    /// An offline machine is grey, its last figures included.
+    private var figures: Color { machine.online ? strong : quiet }
 
     private var quiet: Color { strong.opacity(scheme == .dark ? 0.74 : 0.7) }
 }

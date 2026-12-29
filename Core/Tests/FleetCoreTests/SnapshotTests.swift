@@ -38,7 +38,22 @@ import Testing
     #expect(machine.sentence == "Studio Laptop, online, 1 agent")
     machine.agents = nil
     machine.online = false
-    #expect(machine.sentence == "Studio Laptop, offline")
+    #expect(machine.sentence == "Studio Laptop, offline, Not reached yet")
+}
+
+@Test func anOfflineMachineSaysWhenItWasLastSeen() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    let locale = Locale(identifier: "en_GB")
+    // 1,800,000,000 is 15 January 2027 at 08:00 in London.
+    var machine = Machine(name: "Attic PC", kind: .desktop, online: false, lastSeen: FakeClock.start)
+    func seen(after hours: Double) -> String? {
+        machine.seen(now: FakeClock.start + hours * 3600, calendar: calendar, locale: locale)
+    }
+    #expect(seen(after: 3) == "Last seen 08:00")
+    #expect(seen(after: 16) == "Last seen 15 Jan")
+    machine.online = true
+    #expect(seen(after: 3) == nil)
 }
 
 @Test func theSizesLineNamesTheInstalledMemory() {

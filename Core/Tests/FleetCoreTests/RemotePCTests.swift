@@ -1,0 +1,175 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import FleetCore
+
+/// A healthy Mac, and a PC that prints one sample per 5 seconds of fake time while it is `up`.
+private final class PCRunner: CommandRunner {
+    let clock: FakeClock
+    let up: @Sendable (TimeInterval) -> Bool
+    /// What the PC prints for a sample.
+    let line: String
+    /// An SSH that hangs without a word, in place of one that fails at once.
+    let hangs: Bool
+    let starts = Mutex<[(at: TimeInterval, arguments: [String], input: String)]>([])
+    let stops = Mutex(0)
+
+    init(
+        clock: FakeClock, line: String = "ram 4194304 32671812 34359738368", hangs: Bool = false,
+        up: @escaping @Sendable (TimeInterval) -> Bool
+    ) {
+        (self.clock, self.line, self.hangs, self.up) = (clock, line, hangs, up)
+    }
+
+    var seconds: TimeInterval { clock.now.timeIntervalSince(FakeClock.start) }
+
+    func run(_ executable: String, _ arguments: [String]) async throws -> String {
+        try await ScriptedRunner(answers: healthy).run(executable, arguments)
+    }
+
+    func start(_ executable: String, _ arguments: [String], input: String) throws -> any RunningCommand {
+        starts.withLock { $0.append((seconds, [executable] + arguments, input)) }
+        return Connection(pc: self)
+    }
+
+    private final class Connection: RunningCommand {
+        let pc: PCRunner
+        init(pc: PCRunner) { self.pc = pc }
+        func newLines() -> [String] { pc.up(pc.seconds) ? [pc.line] : [] }
+        var ended: Bool { !pc.hangs && !pc.up(pc.seconds) }
+        func stop() { pc.stops.withLock { $0 += 1 } }
+    }
+}
+
+private let config = try! Config(json: Data(#"{"machines": [{"name": "Attic PC", "ssh": "secret-alias"}]}"#.utf8))
+
+/// The snapshots by the second they were taken.
+private func run(_ pc: PCRunner, saved: Snapshot? = nil) async -> [TimeInterval: Snapshot] {
+    var result: [TimeInterval: Snapshot] = [:]
+    await Collector(runner: pc, clock: pc.clock, config: config, saved: saved)
+        .run { result[$0.takenAt.timeIntervalSince(FakeClock.start)] = $0 }
+    return result
+}
+
+@Test func thePCComesAfterThisMacWithItsMemory() async throws {
+    let pc = PCRunner(clock: FakeClock(until: 5)) { _ in true }
+    let snapshots = await run(pc)
+    #expect(snapshots[0]?.machines.map(\.name) == ["Studio Laptop", "Attic PC"])
+    #expect(snapshots[0]?.machines[1].online == false)
+    let machine = try #require(snapshots[5]?.machines[1])
+    #expect(machine.kind == .desktop)
+    #expect(machine.online)
+    // 32 GB installed and 4 GB free. What the hardware reserves counts as used.
+    #expect(machine.ram == Memory(used: 28 * 1_073_741_824, installed: 32 * 1_073_741_824))
+    #expect(machine.ram?.percent == 88)
+    #expect(machine.agents == nil)
+    #expect(machine.vram == nil)
+}
+
+/// Figures read once from a real 32 GB PC. Windows' own count said 4,880,130,048 bytes were available.
+@Test func thePercentageIsCloseToWindowsOwn() async throws {
+    let line = "ram 4846540 32671812 34359738368"
+    let snapshots = await run(PCRunner(clock: FakeClock(until: 5), line: line) { _ in true })
+    let percent = try #require(snapshots[5]?.machines[1].ram?.percent)
+    let windows = 100 * (1 - 4_880_130_048 / (32_671_812.0 * 1024))
+    #expect(abs(Double(percent) - windows) <= 3)
+}
+
+@Test(arguments: [
+    "", "ram", "ram 1 2", "ram -5 100 100", "ram 200 100 100", "ram 0 0 0", "Zugriff verweigert",
+    "ram 99999999999999999999 99999999999999999999 1",
+])
+func aGarbledLineIsNoSample(line: String) async {
+    let snapshots = await run(PCRunner(clock: FakeClock(until: 60), line: line) { _ in true })
+    #expect(snapshots[60]?.machines[1].online == false)
+    #expect(snapshots[60]?.machines[1].ram == nil)
+}
+
+@Test func aPCThatDoesNotReportItsInstalledMemoryShowsTheUsableMemory() async {
+    let snapshots = await run(PCRunner(clock: FakeClock(until: 5), line: "ram 4194304 16777216 0") { _ in true })
+    #expect(snapshots[5]?.machines[1].ram == Memory(used: 12 * 1_073_741_824, installed: 16 * 1_073_741_824))
+}
+
+@Test func thePCIsReadOverOneConnectionThatLasts() async {
+    let pc = PCRunner(clock: FakeClock(until: 300)) { _ in true }
+    let snapshots = await run(pc)
+    #expect(snapshots.count == 61)
+    #expect(pc.starts.withLock { $0.count } == 1)
+}
+
+@Test func thePCGoesOfflineThirtySecondsAfterItsLastSample() async {
+    // The last sample arrives at 20 seconds.
+    let snapshots = await run(PCRunner(clock: FakeClock(until: 60)) { $0 <= 20 })
+    #expect(snapshots[45]?.machines[1].online == true)
+    #expect(snapshots[50]?.machines[1].online == false)
+    #expect(snapshots[60]?.machines[1].lastSeen == FakeClock.start + 20)
+}
+
+@Test func anUnreachablePCIsRetriedEverMoreSlowlyAndKeepsThisMacsPace() async {
+    let pc = PCRunner(clock: FakeClock(until: 300)) { _ in false }
+    let snapshots = await run(pc)
+    // Each failure shows 5 seconds after its start. The waits after it are 5, 10, 20, 40, 60 and 60.
+    #expect(pc.starts.withLock { $0.map(\.at) } == [0, 10, 25, 50, 95, 160, 225, 290])
+    #expect(snapshots.count == 61)
+    #expect(snapshots.values.allSatisfy { $0.machines[0].online && !$0.machines[1].online })
+}
+
+@Test func aConnectionThatHangsIsReplaced() async {
+    let pc = PCRunner(clock: FakeClock(until: 60), hangs: true) { _ in false }
+    _ = await run(pc)
+    #expect(pc.starts.withLock { $0.map(\.at) } == [0, 35])
+    #expect(pc.stops.withLock { $0 } == 1)
+}
+
+@Test func aPCThatReturnsIsOnlineAgainWithinNinetySeconds() async {
+    let pc = PCRunner(clock: FakeClock(until: 1000)) { $0 < 10 || $0 >= 701 && $0 < 800 }
+    let snapshots = await run(pc)
+    let back = snapshots.filter { $0.key > 100 && $0.value.machines[1].online }.keys.min()
+    #expect((back ?? .infinity) - 701 <= 90)
+    // A sample makes the next loss start again from the shortest wait.
+    #expect(pc.starts.withLock { $0.map(\.at).first { $0 > 800 } } == 805)
+}
+
+@Test func lastSeenSurvivesARestart() async {
+    let first = await run(PCRunner(clock: FakeClock(until: 60)) { $0 <= 20 })
+    let second = await run(PCRunner(clock: FakeClock(until: 100)) { _ in false }, saved: first[60])
+    #expect(second[100]?.machines[1].lastSeen == FakeClock.start + 20)
+    #expect(second[100]?.machines[1].ram?.installedGB == 32)
+    #expect(second[100]?.machines[1].online == false)
+}
+
+@Test func sshAsksNothingAndGetsTheProbeOnItsInput() async throws {
+    let pc = PCRunner(clock: FakeClock()) { _ in true }
+    _ = await run(pc)
+    let start = try #require(pc.starts.withLock { $0.first })
+    #expect(start.arguments.first == "/usr/bin/ssh")
+    #expect(start.arguments.contains("BatchMode=yes"))
+    #expect(start.arguments.contains("StrictHostKeyChecking=yes"))
+    // The alias comes after the options have ended.
+    #expect(start.arguments.suffix(3) == ["--", "secret-alias", "powershell -NoProfile -NonInteractive -Command -"])
+    #expect(start.input == RemotePC.probe)
+    #expect(!start.input.contains("\n"))
+}
+
+@Test func theSavedSnapshotHoldsNoAlias() async throws {
+    let snapshot = try #require(await run(PCRunner(clock: FakeClock(until: 5)) { _ in true })[5])
+    #expect(!String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self).contains("secret-alias"))
+}
+
+@Test func theConfigNamesThisMacAndABrokenOneStillReadsIt() async throws {
+    func first(_ json: String, problem: Config.Problem? = nil) async throws -> Snapshot {
+        var snapshots: [Snapshot] = []
+        let config = try Config(json: Data(json.utf8))
+        await Collector(runner: ScriptedRunner(answers: healthy), clock: FakeClock(), config: config, problem: problem)
+            .run { snapshots.append($0) }
+        return try #require(snapshots.first)
+    }
+    #expect(try await first(#"{"thisMac": {"name": "Desk"}}"#).machines.map(\.name) == ["Desk"])
+    let broken = try await first("{}", problem: Config.Problem(text: "Broken."))
+    #expect(broken.problem == "Broken.")
+    #expect(broken.machines.map(\.name) == ["Studio Laptop"])
+    // The computer name, which the config file cannot know.
+    let shared = try await first(#"{"machines": [{"ssh": "a", "name": "Studio Laptop"}]}"#)
+    #expect(shared.problem == "\"name\" in machine 1 is also this Mac's name.")
+}

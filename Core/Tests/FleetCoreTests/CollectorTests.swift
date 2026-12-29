@@ -7,7 +7,7 @@ import Testing
 /// A made-up Mac with 16 GB, or 1,048,576 pages of 16 KB.
 /// Used, as Activity Monitor has it: everything but 100,000 free, 300,000 file-backed and 20,000
 /// purgeable pages. That leaves 628,576 pages, or 59.9%.
-private let healthy = [
+let healthy = [
     "scutil": "Studio Laptop\n",
     "sysctl": "17179869184\n",
     "vm_stat": """
@@ -140,6 +140,10 @@ private final class SlowRunner: CommandRunner {
             clock.advance(by: readTime)
         }
         return try await ScriptedRunner(answers: healthy).run(executable, arguments)
+    }
+
+    func start(_ executable: String, _ arguments: [String], input: String) throws -> any RunningCommand {
+        throw CocoaError(.executableNotLoadable)
     }
 }
 

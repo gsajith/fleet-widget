@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Runs real commands. One that takes longer than the timeout is stopped and throws, so a stuck
 /// command cannot stop the collector.
@@ -42,6 +43,65 @@ public struct SystemCommandRunner: CommandRunner {
             }
         }
     }
+    public func start(_ executable: String, _ arguments: [String], input: String) throws -> any RunningCommand {
+        try LongCommand(executable, arguments, input: input)
+    }
+}
+
+/// A command that must not outlive the app, even when the app is killed. A shell sits between them. It
+/// waits for the end of its own input, which only the app holds open, and then ends the command.
+private final class LongCommand: RunningCommand {
+    private static let shell = """
+        exec 3<&0
+        printf '%s\\n' "$1" | (shift; exec "$@") 3<&- &
+        command=$!
+        (read -r _ <&3; kill $command) > /dev/null 2>&1 &
+        watcher=$!
+        exec 3<&-
+        wait $command
+        kill $watcher 2> /dev/null
+        """
+    /// Far more than a sample. A line that never ends must not fill the memory.
+    private static let mostUnread = 65536
+
+    private let output = Mutex<(unread: Data, ended: Bool)>((Data(), false))
+    private let hold = Pipe()
+
+    init(_ executable: String, _ arguments: [String], input: String) throws {
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", Self.shell, "sh", input, executable] + arguments
+        process.standardInput = hold
+        process.standardError = FileHandle.nullDevice
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            // Without this, the handler is called for ever at the end of the output.
+            if data.isEmpty { handle.readabilityHandler = nil }
+            self?.output.withLock {
+                if data.isEmpty { $0.ended = true }
+                if $0.unread.count + data.count > Self.mostUnread { $0.unread = Data() }
+                $0.unread.append(data.suffix(Self.mostUnread))
+            }
+        }
+    }
+
+    deinit { stop() }
+
+    func newLines() -> [String] {
+        output.withLock {
+            guard let end = $0.unread.lastIndex(of: UInt8(ascii: "\n")) else { return [] }
+            let lines = String(decoding: $0.unread[..<end], as: UTF8.self)
+            $0.unread = Data($0.unread[(end + 1)...])
+            return lines.split(whereSeparator: \.isNewline).map(String.init)
+        }
+    }
+
+    var ended: Bool { output.withLock { $0.ended } }
+
+    func stop() { try? hold.fileHandleForWriting.close() }
 }
 
 /// The real time.
