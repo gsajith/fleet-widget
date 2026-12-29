@@ -22,7 +22,14 @@ public struct MacFiles: Sendable {
             guard proc_pidinfo(Int32(pid), PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
             return withUnsafeBytes(of: info.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         },
-        sessionRecord: { try? Data(contentsOf: .homeDirectory.appending(path: ".claude/sessions/\($0).json")) })
+        sessionRecord: { pid in
+            let file = URL.homeDirectory.appending(path: ".claude/sessions/\(pid).json")
+            // Anything else could block the sample.
+            guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                values.isRegularFile == true, let size = values.fileSize, size < 65536
+            else { return nil }
+            return try? Data(contentsOf: file)
+        })
 }
 
 /// Reads the Mac the app runs on, with commands and files that it only reads.
@@ -30,14 +37,17 @@ struct ThisMac {
     let runner: any CommandRunner
     let files: MacFiles
     let agentNames: Set<String>
+    /// Text in the name or command line of Hermes, which counts as one agent. Nil when this Mac runs none.
+    var hermes: String?
 
     func sample(at now: Date) async -> Machine {
         async let name = output("/usr/sbin/scutil", "--get", "ComputerName")
         async let physicalMemory = output("/usr/sbin/sysctl", "-n", "hw.memsize")
         async let memory = output("/usr/bin/vm_stat")
         async let processes = output("/bin/ps", "-axo", "pid=,ppid=,comm=")
+        async let hermes = hermesProcesses()
         async let boot = output("/usr/sbin/sysctl", "-n", "kern.boottime")
-        let agents = await processes.flatMap { openAgents(inProcessList: $0, names: agentNames) }
+        let agents = await self.agents(processes, hermes: hermes)
         return await Machine(
             name: trimmed(name) ?? "This Mac",
             kind: .laptop,
@@ -51,14 +61,33 @@ struct ThisMac {
     }
 
     private func title(_ agent: AgentProcess) -> String {
-        let record = files.sessionRecord(agent.pid).flatMap { try? JSONDecoder().decode(SessionRecord.self, from: $0) }
-        return agentName(record, folder: files.folder(agent.pid), program: agent.program)
+        guard let pid = agent.pid else { return agent.program }
+        let record = files.sessionRecord(pid).flatMap { try? JSONDecoder().decode(SessionRecord.self, from: $0) }
+        return agentName(record, folder: files.folder(pid), program: agent.program)
     }
 
     /// Seconds since the start in "{ sec = 1797808721, usec = 751181 } Sun Dec 20 ...", which `uptime` counts from too.
     private func uptime(_ boot: String?, at now: Date) -> Int? {
         guard let match = boot?.firstMatch(of: /sec = ([0-9]{1,12}),/), let start = Int(match.1) else { return nil }
         return max(Int(now.timeIntervalSince1970) - start, 0)
+    }
+
+    /// Nil when a list could not be read, so that the count is left out rather than too low.
+    private func agents(_ processes: String?, hermes: Set<Int>?) -> [AgentProcess]? {
+        guard let processes, let hermes else { return nil }
+        return openAgents(inProcessList: processes, names: agentNames, hermes: hermes)
+    }
+
+    /// The processes with the text of the setting in their path or arguments. Empty without the setting, and nil when
+    /// they could not be read. This app and what it started are left out: the probe of a PC may carry the same name.
+    private func hermesProcesses() async -> Set<Int>? {
+        guard let hermes else { return [] }
+        guard let text = await output("/bin/ps", "-axww", "-o", "pid=,ppid=,command=") else { return nil }
+        let processes = processList(text)
+        let parents = Dictionary(processes.map { ($0.pid, $0.parent) }) { _, last in last }
+        let own: Set = [Int(ProcessInfo.processInfo.processIdentifier)]
+        return Set(processes.filter { $0.command.range(of: hermes, options: .caseInsensitive) != nil }.map(\.pid))
+            .filter { !own.contains($0) && !hasAncestor($0, in: own, parents: parents) }
     }
 
     /// A failed command gives nil, so one broken read costs one figure and not the sample.

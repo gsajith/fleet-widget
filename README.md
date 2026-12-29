@@ -1,7 +1,8 @@
 # Fleet Widget
 
 A small macOS widget that shows how one of your machines is doing: its name, whether it is online, the
-number of open Claude Code and Codex sessions, its installed RAM and the share in use. Add it once for
+number of open Claude Code and Codex sessions, its installed RAM and the share in use. Hermes, an assistant that
+works in the background, can count as one more. Add the widget once for
 each machine. It reads the Mac it runs on, and Windows PCs over SSH. A PC with its own GPU memory also
 shows that as VRAM.
 
@@ -52,6 +53,7 @@ the commands this app runs inside WSL run from an elevated session.
 | Field | What it holds |
 |---|---|
 | `thisMac.name` | Shown in place of the computer name. Optional |
+| `thisMac.hermes`, `machines[].hermes` | Text in the name or command line of that machine's Hermes process, in upper or lower case. All processes that hold it count as one agent, with what they started, so pick a text that no other process has. On a PC it is looked for in Windows, not inside WSL. Optional |
 | `machines[].ssh` | A host alias from your `~/.ssh/config`, which keeps the address and user name |
 | `machines[].name` | Shown on the card. Optional, the alias without it |
 | `agents` | The program names that count as an agent, on every machine. Optional, `["claude", "codex"]` without it |

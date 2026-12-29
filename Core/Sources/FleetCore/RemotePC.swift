@@ -11,7 +11,11 @@ struct RemotePC {
     /// Runs on the PC and only reads. It first looks up the process that serves this connection, `sshd` or
     /// from OpenSSH 9.8 on `sshd-session`, and ends when that is gone: Windows does not end a command whose connection was lost.
     /// PowerShell reads its input line by line, so this has to be one line.
-    static func probe(agentNames: Set<String>) -> String {
+    ///
+    /// `agentNames` and `hermes` go in as Base64, whose letters cannot end the quotes around it, so PowerShell never reads them
+    /// as code. That also keeps the text of `hermes` out of the probe's own command lines. The probe and the shell that `sshd`
+    /// started it from are still left out, for a text such as "powershell".
+    static func probe(agentNames: Set<String>, hermes: String? = nil) -> String {
         [
             "$ProgressPreference = 'SilentlyContinue'",
             "$id = $PID",
@@ -19,6 +23,8 @@ struct RemotePC {
             "$installed = [long](Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum",
             "$agents = @('\(agentNames.sorted().map { Data($0.utf8).base64EncodedString() }.joined(separator: " "))' -split ' ' | ForEach-Object { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) })",
             startWsl, readWsl, addName, writeAgents,
+            "$hermes = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('\(Data((hermes ?? "").utf8).base64EncodedString())'))",
+            "$own = $PID, (Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId",
             "$turn = 0",
             "while ($p -and (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue)) { $os = Get-CimInstance Win32_OperatingSystem; [Console]::Out.WriteLine(\"ram $($os.FreePhysicalMemory) $($os.TotalVisibleMemorySize) $installed\")",
             vramProbe,
@@ -45,8 +51,7 @@ struct RemotePC {
     ].joined(separator: "; ")
 
     // The functions of the probe that list processes. The PC sends every process and the counting is done
-    // here. It needs the agents' executable names only to send what those are called and nothing of other processes.
-    // They go in as Base64, whose letters cannot end the quotes around them, so PowerShell never reads them as code.
+    // here. It needs the names of the agents' programs only to send what those are called, and nothing of others.
 
     /// Starts `wsl.exe` with nothing on its input. The one in System32 only starts this one, and a stop
     /// would miss it. Windows names the folders, because a user can change the variables that hold them.
@@ -76,8 +81,8 @@ struct RemotePC {
     /// Windows has no command that names the folder of another process, so Codex there gets none.
     /// `$record` is the text of the record.
     private static let addName = #"""
-        function Add-Name($names, $list, $id, $program, $record, $folder) { try { \#
-        if (-not ($agents | Where-Object { $program -eq $_ -or $program -eq "$_.exe" -or $program -eq $_.Substring(0, [Math]::Min(15, $_.Length)) })) { return }; \#
+        function Test-Agent($program) { [bool]($agents | Where-Object { $program -eq $_ -or $program -eq "$_.exe" -or $program -eq $_.Substring(0, [Math]::Min(15, $_.Length)) }) }; \#
+        function Add-Name($names, $list, $id, $record, $folder) { try { \#
         $session = if ($record) { try { $record | ConvertFrom-Json } catch { } }; \#
         if (-not $folder) { $folder = $session.cwd }; \#
         $name = if ([string]$session.name -match '\S') { [string]$session.name } else { ([string]$folder -split '[\\/]' | Where-Object { $_ })[-1] }; \#
@@ -95,35 +100,41 @@ struct RemotePC {
     /// after 15 seconds. That is why the loop comes here only every sixth time, or 30 seconds.
     ///
     /// Before that line comes "names", such as "names 0 90 cmVjaXBlLWJveA==,1 70 c2hlZC1jYW0=", with the place of the
-    /// list and the process of each agent. Its reads cannot cost the count: in WSL they come after the
-    /// processes, behind a line with only "@".
+    /// list and the process of each agent. In WSL the folders and records come after
+    /// the processes. Each starts with a zero byte, which no folder name can hold, so none can pass for another. The
+    /// time limits keep a slow read from costing the count.
     ///
     /// In WSL the states Z and X mark a process that has ended, which is no session.
     /// Windows gives a used process number out again, so a parent younger than its child is not its parent.
     /// The Claude desktop app is no session, but its file is called claude.exe too.
+    /// A process with the text of `hermes` in its name or command line is listed as ":hermes". The colon is cut from
+    /// every other name. The command line stays on the PC.
     private static let writeAgents = #"""
         function Write-Agents { try { \#
         $all = @(Get-CimInstance Win32_Process); $names = New-Object Collections.Generic.List[string]; $made = @{}; foreach ($one in $all) { $made[$one.ProcessId] = $one.CreationDate }; \#
         $lists = @(($all | ForEach-Object { \#
         $parent = if ($made[$_.ParentProcessId] -gt $_.CreationDate) { 0 } else { $_.ParentProcessId }; \#
-        $name = if ($_.ExecutablePath -match '\\AnthropicClaude\\|\\WindowsApps\\Claude_') { 'desktop app' } else { $_.Name -creplace '[^A-Za-z0-9_. -]', '_' }; \#
-        $record = [Environment]::GetFolderPath('UserProfile') + "/.claude/sessions/$($_.ProcessId).json"; \#
-        if ($name -ne 'desktop app') { Add-Name $names 0 $_.ProcessId $_.Name $(if (Test-Path -LiteralPath $record) { Get-Content -Raw -Encoding UTF8 -LiteralPath $record }) }; \#
+        $name = if ($hermes -and $_.ProcessId -notin $own -and "$($_.Name)`n$($_.CommandLine)".IndexOf($hermes, [StringComparison]::OrdinalIgnoreCase) -ge 0) { ':hermes' } \#
+        elseif ($_.ExecutablePath -match '\\AnthropicClaude\\|\\WindowsApps\\Claude_') { 'desktop app' } else { $_.Name -creplace '[^A-Za-z0-9_. -]', '_' }; \#
+        if ($name -notin 'desktop app', ':hermes' -and (Test-Agent $_.Name)) { \#
+        $file = Get-Item -ErrorAction SilentlyContinue -LiteralPath ([Environment]::GetFolderPath('UserProfile') + "/.claude/sessions/$($_.ProcessId).json"); \#
+        Add-Name $names 0 $_.ProcessId $(if ($file -and $file.Length -lt 64KB) { Get-Content -Raw -Encoding UTF8 -LiteralPath $file.FullName }) }; \#
         "$($_.ProcessId) $parent $name" }) -join '/'); \#
         if ($all.Name -match '^vmmem(WSL)?$') { \#
         $until = (Get-Date).AddSeconds(3); \#
         $running = @((Read-Wsl (Start-Wsl '--list --running --quiet') $until) -replace '\0' -split '[\r\n]+' | Where-Object { $_ }); \#
         if (@($running -notmatch '^[\w.][\w.-]*$').Count) { throw 'name' }; \#
-        $started = @($running | ForEach-Object { Start-Wsl "--distribution $_ --exec sh -c `"cat /proc/[0-9]*/stat 2>/dev/null; echo; echo @; ls -l /proc/[0-9]*/cwd 2>/dev/null; cd ~/.claude/sessions 2>/dev/null && grep -H . [0-9]*.json 2>/dev/null; echo; echo end`"" }); \#
+        $started = @($running | ForEach-Object { Start-Wsl "--distribution $_ --exec sh -c `"cat /proc/[0-9]*/stat 2>/dev/null; timeout 1 find /proc/[0-9]*/cwd -maxdepth 0 -printf '\0%p %l' 2>/dev/null; timeout 1 find ~/.claude/sessions -maxdepth 1 -type f -name '[0-9]*.json' -size -64k -printf '\0%f ' -exec cat {} ';' 2>/dev/null; printf '\0end'`"" }); \#
         $texts = @($started | ForEach-Object { try { Read-Wsl $_ $until } catch { '' } }); \#
         if (@($texts -notmatch 'end\s*$').Count) { throw 'cut off' }; \#
         foreach ($text in $texts) { \#
-        $text, $rest = $text -split '(?m)^@\r?$', 2; $folders = @{}; $records = @{}; $list = $lists.Count; \#
-        foreach ($one in [regex]::Matches($rest, '(?m) /proc/([0-9]+)/cwd -> ([^\r\n]+)')) { $folders[$one.Groups[1].Value] = $one.Groups[2].Value }; \#
-        foreach ($one in [regex]::Matches($rest, '(?m)^([0-9]+)\.json:([^\r\n]+)')) { $records[$one.Groups[1].Value] = $one.Groups[2].Value }; \#
+        $text, $rest = $text -split '\0'; $folders = @{}; $records = @{}; $list = $lists.Count; \#
+        foreach ($one in $rest) { \#
+        if ($one -match '^/proc/([0-9]+)/cwd (?s)(.+)') { $folders[$Matches[1]] = $Matches[2] } \#
+        elseif ($one -match '^([0-9]+)\.json (?s)(.+)') { $records[$Matches[1]] = $Matches[2] } }; \#
         $lists += ([regex]::Matches($text, '(?m)^([0-9]+) \((.*)\) [^\sZXx] ([0-9]+) ') | ForEach-Object { \#
         "$($_.Groups[1].Value) $($_.Groups[3].Value) $($_.Groups[2].Value -creplace '[^A-Za-z0-9_. -]', '_')"; \#
-        Add-Name $names $list $_.Groups[1].Value $_.Groups[2].Value $records[$_.Groups[1].Value] $folders[$_.Groups[1].Value] }) -join '/' } }; \#
+        if (Test-Agent $_.Groups[2].Value) { Add-Name $names $list $_.Groups[1].Value $records[$_.Groups[1].Value] $folders[$_.Groups[1].Value] } }) -join '/' } }; \#
         $line = 'agents ' + ($lists -join '|'); if ($line.Length -gt 32000) { throw 'long' }; \#
         $called = 'names ' + ($names -join ','); if ($called.Length -gt 20000) { $called = 'names' }; [Console]::Out.WriteLine($called); \#
         [Console]::Out.WriteLine($line) } catch { [Console]::Out.WriteLine('agents') } }
@@ -191,14 +202,14 @@ struct RemotePC {
         }
         // The second test covers a clock set back.
         if connection == nil, now >= retryAt || retryAt > now + Self.retryDelays.upperBound {
-            connection = try? runner.start("/usr/bin/ssh", Self.arguments(for: remote.ssh), input: Self.probe(agentNames: agentNames))
+            connection = try? runner.start("/usr/bin/ssh", Self.arguments(for: remote.ssh), input: Self.probe(agentNames: agentNames, hermes: remote.hermes))
             heard = now
         }
         return Machine(
             name: remote.name, kind: .desktop, online: lastSeen.map { isRecent($0, at: now) } ?? false,
             ram: ram, vram: vram, agents: agents, lastSeen: lastSeen,
             diskFreeGB: diskFreeGB, ramInUse: ramInUse, uptime: uptime,
-            agentNames: sessions?.map { names["\($0.list) \($0.agent.pid)"] ?? $0.agent.program.replacing(/\.exe$/, with: "") })
+            agentNames: sessions?.map { $0.agent.pid.flatMap { [list = $0.list] in names["\(list) \($0)"] } ?? $0.agent.program.replacing(/\.exe$/, with: "") })
     }
 
     private func isRecent(_ date: Date, at now: Date) -> Bool {
@@ -225,8 +236,10 @@ struct RemotePC {
         let names = Set(agentNames.flatMap { [$0, $0 + ".exe", String($0.prefix(15))] }
             .map { $0.replacing(/[^A-Za-z0-9_. -]/, with: "_") })
         let lists = line.dropFirst("agents ".count).split(separator: "|", omittingEmptySubsequences: false)
-        let found = lists.compactMap {
-            FleetCore.openAgents(inProcessList: String($0.replacing("/", with: "\n")), names: names)
+        let found = lists.compactMap { list in
+            let text = String(list.replacing("/", with: "\n"))
+            let hermes = Set(processList(text).filter { $0.command == ":hermes" }.map(\.pid))
+            return FleetCore.openAgents(inProcessList: text, names: names, hermes: hermes)
         }
         guard found.count == lists.count else { return nil }
         return found.enumerated().flatMap { list, agents in agents.map { (list, $0) } }

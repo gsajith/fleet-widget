@@ -1,41 +1,48 @@
 import Foundation
 
+/// The lines of `ps -axo pid=,ppid=,comm=`, or of the same with `command=`.
+func processList(_ text: String) -> [(pid: Int, parent: Int, command: String)] {
+    text.split(separator: "\n").compactMap { line in
+        // The command comes last and may hold spaces.
+        let fields = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+        guard fields.count == 3, let pid = Int(fields[0]), let parent = Int(fields[1]) else { return nil }
+        return (pid, parent, fields[2].trimmingCharacters(in: .whitespaces))
+    }
+}
+
+/// Whether one of `ancestors` started this process, directly or through others.
+func hasAncestor(_ pid: Int, in ancestors: Set<Int>, parents: [Int: Int]) -> Bool {
+    var seen: Set<Int> = [pid]
+    var next = parents[pid]
+    while let ancestor = next, seen.insert(ancestor).inserted {
+        if ancestors.contains(ancestor) { return true }
+        next = parents[ancestor]
+    }
+    return false
+}
+
 /// An open agent session.
 struct AgentProcess: Equatable, Sendable {
-    var pid: Int
-    /// The agent's executable name.
+    /// Nil for Hermes, which can be several processes.
+    var pid: Int?
+    /// The agent's executable name, or "Hermes".
     var program: String
 }
 
 /// Finds the open agent sessions in lines of process, parent and command, as `ps -axo pid=,ppid=,comm=` prints. A session is a live
 /// process with an agent's executable name, idle or not. One started by another agent process,
-/// directly or through a shell, belongs to that session and is not counted.
+/// directly or through a shell, belongs to that session and is not counted. All `hermes`
+/// processes together, with what they started, are one agent, the last one.
 /// Returns nil when the text holds no process at all.
-func openAgents(inProcessList text: String, names: Set<String>) -> [AgentProcess]? {
-    var parents: [Int: Int] = [:]
-    var agents: [Int: String] = [:]
-    for line in text.split(separator: "\n") {
-        // The command comes last and may hold spaces.
-        let fields = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
-        guard fields.count == 3, let pid = Int(fields[0]), let parent = Int(fields[1]) else { continue }
-        parents[pid] = parent
-        let command = fields[2].trimmingCharacters(in: .whitespaces)
-        let program = String(command.split(separator: "/").last ?? "")
-        if names.contains(program) { agents[pid] = program }
-    }
-    guard !parents.isEmpty else { return nil }
-
-    func isInsideAnotherAgent(_ pid: Int) -> Bool {
-        var seen: Set<Int> = [pid]
-        var next = parents[pid]
-        while let ancestor = next, seen.insert(ancestor).inserted {
-            if agents[ancestor] != nil { return true }
-            next = parents[ancestor]
-        }
-        return false
-    }
-    return agents.filter { !isInsideAnotherAgent($0.key) }.sorted { $0.key < $1.key }
-        .map { AgentProcess(pid: $0.key, program: $0.value) }
+func openAgents(inProcessList text: String, names: Set<String>, hermes: Set<Int> = []) -> [AgentProcess]? {
+    let processes = processList(text)
+    guard !processes.isEmpty else { return nil }
+    let parents = Dictionary(processes.map { ($0.pid, $0.parent) }) { _, last in last }
+    let agents = processes.map { AgentProcess(pid: $0.pid, program: String($0.command.split(separator: "/").last ?? "")) }
+        .filter { names.contains($0.program) }
+    let ancestors = hermes.union(agents.compactMap(\.pid))
+    let others = agents.filter { !hermes.contains($0.pid!) && !hasAncestor($0.pid!, in: ancestors, parents: parents) }
+    return others + (hermes.isEmpty ? [] : [AgentProcess(pid: nil, program: "Hermes")])
 }
 
 /// The parts of Claude Code's own record of a session that name it. The file is
@@ -52,9 +59,11 @@ func agentName(_ record: SessionRecord?, folder: String?, program: String) -> St
     return [record?.name, folder].compactMap { $0.flatMap(oneLine) }.first ?? program
 }
 
-/// Nil for a text without a visible character. More than 200 characters never fit on the panel.
+/// Without line breaks and characters that only change how others are drawn. Nil for a text without a visible character. More than 200 characters never fit on the panel.
 func oneLine(_ text: String) -> String? {
-    let line = text.prefix(200).split { $0.isWhitespace || $0.unicodeScalars.allSatisfy { $0.properties.generalCategory == .control } }
-        .joined(separator: " ")
+    func only(_ category: Unicode.GeneralCategory, _ character: Character) -> Bool {
+        character.unicodeScalars.allSatisfy { $0.properties.generalCategory == category }
+    }
+    let line = text.prefix(200).filter { !only(.format, $0) }.split { $0.isWhitespace || only(.control, $0) }.joined(separator: " ")
     return line.isEmpty ? nil : line
 }

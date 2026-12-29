@@ -57,3 +57,8 @@ private let files = MacFiles(
 func theUptimeCountsWholeMinutes(seconds: Int, text: String) {
     #expect(Machine(name: "Attic PC", kind: .desktop, online: true, uptime: seconds).uptimeText == text)
 }
+
+@Test func charactersThatOnlyChangeOthersAreLeftOut() {
+    #expect(oneLine("\u{202E}shed\u{200B}-cam\t👩‍🌾 ") == "shed-cam 👩‍🌾")
+    #expect(oneLine("\u{200B}\n") == nil)
+}
