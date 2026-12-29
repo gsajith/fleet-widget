@@ -55,6 +55,16 @@ struct OpenAtLoginTests {
         #expect(openAtLogin.status == .on)
     }
 
+    @Test func theGearDecidesAfterAFirstRunThatFailed() throws {
+        item.answer = nil
+        #expect(throws: (any Error).self) { try openAtLogin.turnOnAtFirstRun() }
+        item.answer = .on
+        try openAtLogin.toggle()
+        try openAtLogin.toggle()
+        try openAtLogin.turnOnAtFirstRun()
+        #expect(openAtLogin.status == .off)
+    }
+
     @Test func aFirstRunThatNeedsApprovalIsNotTriedAgain() throws {
         item.answer = .needsApproval
         try openAtLogin.turnOnAtFirstRun()

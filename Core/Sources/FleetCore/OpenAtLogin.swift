@@ -44,7 +44,7 @@ public struct OpenAtLogin {
 
     public var status: LoginItemStatus { item.status }
 
-    /// Does nothing after it worked once. A failure is tried again at the next start.
+    /// Does nothing after it worked once or the user chose in the gear. A failure is tried again at the next start.
     public func turnOnAtFirstRun() throws {
         guard !defaults.bool(forKey: doneKey) else { return }
         if item.status == .off { try register() }
@@ -58,6 +58,8 @@ public struct OpenAtLogin {
         case .off: try register()
         case .needsApproval: break
         }
+        // The user has chosen, so a first run that failed must not try again.
+        defaults.set(true, forKey: doneKey)
         return item.status
     }
 
