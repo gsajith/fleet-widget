@@ -42,7 +42,10 @@ private func stamped(_ label: String, _ stamp: String?) -> String {
 /// side by side line up whatever they hold.
 struct MachineCard: View {
     let machine: Machine
+    var size = CardSize.square
     var age = Age.fresh
+    /// The panel draws the light itself, on glass that changes size.
+    var lit = true
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetRenderingMode) private var renderingMode
 
@@ -50,35 +53,35 @@ struct MachineCard: View {
         VStack(alignment: .leading, spacing: 0) {
             picture.frame(maxWidth: .infinity, maxHeight: .infinity).grey(away)
             HStack(spacing: 6) {
-                Text(machine.name).font(.title3).fontWeight(.semibold).tracking(-0.25).minimumScaleFactor(0.85)
+                Text(machine.name).font(size.name).fontWeight(.semibold).tracking(-0.25).minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
                 if let agents = machine.agents {
                     HStack(spacing: 4) {
-                        AgentIcon()
-                        Text("\(agents)").font(.callout).fontWeight(.semibold).monospacedDigit()
+                        AgentIcon().scaleEffect(size.icon).frame(width: 13 * size.icon, height: 11.5 * size.icon)
+                        Text("\(agents)").font(size.count).fontWeight(.semibold).monospacedDigit()
                     }
                     .fixedSize()
                 }
             }
             .foregroundStyle(strong)
-            .frame(height: 18)
+            .frame(height: size.nameHeight)
             .grey(away)
-            .padding(.top, 10)
-            detail.font(.caption).fontWeight(.medium).foregroundStyle(quiet)
-                .frame(height: 12)
-                .padding(.top, 2)
-            HStack(spacing: 8) {
+            .padding(.top, size.pictureGap)
+            detail.font(size.label).fontWeight(.medium).foregroundStyle(quiet)
+                .frame(height: size.labelHeight)
+                .padding(.top, size.nameGap)
+            HStack(spacing: size.columnGap) {
                 if let ram = machine.ram { column("RAM", ram) }
                 if let vram = machine.vram { column("VRAM", vram) }
             }
-            .frame(height: 27)
+            .frame(height: size.figureHeight + size.lineGap + size.lineHeight)
             .grey(away)
-            .padding(.top, 8)
+            .padding(.top, size.figureGap)
         }
         .lineLimit(1)
-        .padding(14)
-        .overlay(alignment: .topLeading) { status.padding(14) }
-        .background { CardGlass() }
+        .padding(size.margin)
+        .overlay(alignment: .topLeading) { status.padding(size.margin) }
+        .background { if lit { CardGlass() } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(stamped(machine.sentence(age), previewStamp))
     }
@@ -87,8 +90,7 @@ struct MachineCard: View {
     /// drawing into a solid shape. They get the system symbol.
     @ViewBuilder private var picture: some View {
         if renderingMode == .fullColor {
-            // Reaches a little into the space above and below.
-            MachineDrawing(kind: machine.kind).padding(.vertical, -3)
+            MachineDrawing(kind: machine.kind).padding(.vertical, size.pictureInset)
         } else {
             Image(systemName: machine.kind == .laptop ? "laptopcomputer" : "desktopcomputer")
                 .font(.system(size: 42, weight: .light))
@@ -122,19 +124,19 @@ struct MachineCard: View {
                 Circle().strokeBorder(quiet, lineWidth: 1.25)
             }
         }
-        .frame(width: 7, height: 7)
+        .frame(width: size.dot, height: size.dot)
     }
 
     private func column(_ label: String, _ memory: Memory) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: size.lineGap) {
             HStack(alignment: .firstTextBaseline, spacing: 1) {
-                Text(label).font(.caption).fontWeight(.medium).foregroundStyle(quiet)
+                Text(label).font(size.label).fontWeight(.medium).foregroundStyle(quiet)
                 Spacer(minLength: 0)
-                Text("\(memory.percent)%").font(.callout).fontWeight(.semibold).monospacedDigit().foregroundStyle(strong)
+                Text("\(memory.percent)%").font(size.figure).fontWeight(.semibold).monospacedDigit().foregroundStyle(strong)
                     .minimumScaleFactor(0.85)
             }
-            .frame(height: 14)
-            Sparkline(points: memory.history ?? [], color: strong)
+            .frame(height: size.figureHeight)
+            Sparkline(points: memory.history ?? [], color: strong, size: size)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -148,6 +150,34 @@ struct MachineCard: View {
     private var quiet: Color { strong.opacity(scheme == .dark ? 0.74 : 0.7) }
 }
 
+/// The measures of a card: the widget's square, or the large card of the panel.
+enum CardSize {
+    case square, large
+
+    private func pick<Value>(_ square: Value, _ large: Value) -> Value { self == .square ? square : large }
+
+    var name: Font { pick(.title3, .system(size: 24)) }
+    var count: Font { pick(.callout, .system(size: 22)) }
+    var figure: Font { pick(.callout, .system(size: 15)) }
+    var label: Font { pick(.caption, .system(size: 14)) }
+    var icon: CGFloat { pick(1, 1.6) }
+    var margin: CGFloat { pick(14, 20) }
+    var dot: CGFloat { pick(7, 10) }
+    /// The square's picture reaches a little into the space above and below.
+    var pictureInset: CGFloat { pick(-3, 18) }
+    var pictureGap: CGFloat { pick(10, 14) }
+    var nameHeight: CGFloat { pick(18, 28) }
+    var nameGap: CGFloat { pick(2, 3) }
+    var labelHeight: CGFloat { pick(12, 18) }
+    var figureGap: CGFloat { pick(8, 16) }
+    var figureHeight: CGFloat { pick(14, 18) }
+    var lineGap: CGFloat { pick(2, 7) }
+    var lineHeight: CGFloat { pick(11, 18) }
+    var lineWidth: CGFloat { pick(1.1, 1.6) }
+    var lineDot: CGFloat { pick(4.5, 6) }
+    var columnGap: CGFloat { pick(8, 20) }
+}
+
 extension View {
     /// What a machine that is away still shows, without color and faded as one picture so that nothing shows through. The line
     /// that says when it was last seen keeps its color.
@@ -158,7 +188,7 @@ extension View {
 
 /// The light on a card's glass: faint from the top, with a fine rim that is brightest along the top
 /// and bottom edges.
-private struct CardGlass: View {
+struct CardGlass: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetRenderingMode) private var renderingMode
     /// The corner radius of the widget itself.
@@ -195,10 +225,12 @@ private struct CardGlass: View {
 private struct Sparkline: View {
     let points: [Double?]
     let color: Color
+    let size: CardSize
 
-    init(points: [Double?], color: Color) {
+    init(points: [Double?], color: Color, size: CardSize) {
         self.points = points.isEmpty ? Array(repeating: 0, count: Memory.historyMinutes) : points
         self.color = color
+        self.size = size
     }
 
     var body: some View {
@@ -215,24 +247,24 @@ private struct Sparkline: View {
             }
             .stroke(
                 .linearGradient(colors: [color.opacity(0.35), color], startPoint: .leading, endPoint: .trailing),
-                style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
+                style: StrokeStyle(lineWidth: size.lineWidth, lineCap: .round, lineJoin: .round))
             if let end = stretches.last?.last {
-                Circle().fill(color).frame(width: 4.5, height: 4.5).position(end)
+                Circle().fill(color).frame(width: size.lineDot, height: size.lineDot).position(end)
             }
         }
-        .frame(height: 11)
+        .frame(height: size.lineHeight)
     }
 
     /// The places of the points, split where minutes are missing.
-    private func stretches(in size: CGSize) -> [[CGPoint]] {
+    private func stretches(in box: CGSize) -> [[CGPoint]] {
         let known = points.compactMap { $0 }
         let low = known.min() ?? 0, span = max((known.max() ?? 0) - low, 0.06)
         let missing = Memory.historyMinutes - points.count
         let places = points.enumerated().map { index, point in
             point.map {
                 CGPoint(
-                    x: (size.width - 2.5) * Double(missing + index) / Double(Memory.historyMinutes - 1),
-                    y: 2 + (size.height - 4) * (1 - ($0 - low) / span))
+                    x: (box.width - size.lineDot / 2 - 0.25) * Double(missing + index) / Double(Memory.historyMinutes - 1),
+                    y: 2 + (box.height - 4) * (1 - ($0 - low) / span))
             }
         }
         return places.split(separator: nil).map { $0.compactMap { $0 } }

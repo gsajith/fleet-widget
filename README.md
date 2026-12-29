@@ -13,6 +13,14 @@ Minutes without a reading, such as while the Mac sleeps, leave a gap.
   <img src="docs/screenshots/widget-light.png" width="344" alt="Two widgets in demo mode, each showing a made-up machine">
 </picture>
 
+A click on a widget opens a floating panel: a large card for that machine and a small one for each other
+machine. A click on a small card makes it the large one. The numbers change with every reading. Escape or a click anywhere else closes it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.png">
+  <img src="docs/screenshots/panel-light.png" width="466" alt="The panel in demo mode, with a large card for one made-up machine and a small one for another">
+</picture>
+
 A background app with no Dock icon and no menu bar item reads the machines every 5 seconds and saves the
 result for the widget, then asks the widget to reload, so its numbers are about 5 seconds old. That
 pace was measured on one Mac in [issue #13](https://github.com/gsajith/fleet-widget/issues/13). If the
@@ -62,6 +70,7 @@ without one it takes the number the branch name starts with. The first time, add
 again: it says "ready" once a placed widget of the copy shows the new build. It reads the widget's VoiceOver text, not its pixels, which needs the
 Accessibility permission for your terminal. A widget in Notification Center can only be read while it
 is open. `./run.sh preview --remove` removes the copy and its data.
+`./run.sh preview --panel` opens the copy's panel at the pointer, without a widget.
 `swift scripts/placed.swift --app dev.fleetwidget.preview25` says where the widgets of a copy are placed.
 Demo pictures show layout and text only: glass is judged on a placed widget.
 
@@ -69,14 +78,14 @@ Demo pictures show layout and text only: glass is judged on a placed widget.
 
 - `swift test --package-path Core` runs the tests.
 - `~/Applications/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots <folder>` draws demo
-  widgets to PNG files, in light and dark.
+  widgets and the panel to PNG files, in light and dark.
 - `swift scripts/placed.swift desktop notification-center` checks that the widget is placed there.
 - `scripts/check-ram.py` checks the app's RAM figure against Activity Monitor, open on its Memory tab.
 
 | Folder | What it holds |
 |---|---|
 | `Core` | A Swift package with no UI: reads the machine and sets the pace |
-| `App` | The background app: runs the core and saves the snapshot |
+| `App` | The background app: runs the core, saves the snapshot and shows the panel |
 | `Widget` | The widget extension: picks one machine from the snapshot |
 | `Shared` | The view, the drawn machines and the location of the saved files, used by both |
 | `Glass` | A hand-written declaration of the WidgetKit call for the glass background |

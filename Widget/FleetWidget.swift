@@ -1,3 +1,4 @@
+import FleetCore
 import SwiftUI
 import WidgetGlass
 import WidgetKit
@@ -26,6 +27,7 @@ struct FlatWidget: Widget {
 @MainActor private func configuration(background: some ShapeStyle) -> some WidgetConfiguration {
     AppIntentConfiguration(kind: "machine", intent: ChooseMachine.self, provider: Provider()) { entry in
         FleetView(reading: entry.reading, age: entry.age)
+            .widgetURL(PanelLink(from: entry.reading).url)
             .containerBackground(background, for: .widget)
     }
     .configurationDisplayName("Fleet Widget")

@@ -14,7 +14,7 @@ private struct StandInGlass: View {
     }
 }
 
-/// Draws widgets side by side at their real size, without placing one on the desktop.
+/// Draws widgets side by side and the panel, all at their real size, without opening anything.
 @MainActor
 func saveScreenshots(to folder: URL) throws {
     // While the exact GPU shader for a shape compiles in the background, SwiftUI draws with a general one that
@@ -61,21 +61,32 @@ func saveScreenshots(to folder: URL) throws {
     ]
     for (name, readings, age) in states {
         for scheme in [ColorScheme.light, .dark] {
-            let renderer = ImageRenderer(
-                content: HStack(spacing: 16) {
+            try save(
+                HStack(spacing: 16) {
                     ForEach(readings.indices, id: \.self) { index in
                         FleetView(reading: readings[index], age: age)
                             .frame(width: 164, height: 164)
                             .background { StandInGlass() }
                     }
                 }
-                .environment(\.widgetRenderingMode, name == "one-color" ? .accented : .fullColor)
-                .environment(\.colorScheme, scheme))
-            renderer.scale = 2
-            guard let image = renderer.cgImage,
-                let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
-            else { throw CocoaError(.fileWriteUnknown) }
-            try png.write(to: folder.appending(path: "\(name)-\(scheme == .light ? "light" : "dark").png"))
+                .environment(\.widgetRenderingMode, name == "one-color" ? .accented : .fullColor),
+                as: name, scheme, to: folder)
         }
     }
+    for scheme in [ColorScheme.light, .dark] {
+        for (name, machines) in [
+            ("panel", [laptop, pc]), ("panel-pc", [remote, laptop]), ("panel-pc-offline", [remoteOffline, laptop, offline]),
+        ] {
+            try save(PanelCards(machines: machines, layout: PanelLayout(machines: machines.count)) { StandInGlass() }, as: name, scheme, to: folder)
+        }
+    }
+}
+
+@MainActor private func save(_ view: some View, as name: String, _ scheme: ColorScheme, to folder: URL) throws {
+    let renderer = ImageRenderer(content: view.environment(\.colorScheme, scheme))
+    renderer.scale = 2
+    guard let image = renderer.cgImage,
+        let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    else { throw CocoaError(.fileWriteUnknown) }
+    try png.write(to: folder.appending(path: "\(name)-\(scheme == .light ? "light" : "dark").png"))
 }
