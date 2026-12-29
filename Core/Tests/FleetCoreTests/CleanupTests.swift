@@ -244,3 +244,18 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     #expect(!registered.contains(gone) && registered.contains(there) && registered.contains(real))
     #expect(mac.has(container))
 }
+
+@Test func theRealAppIsRefusedByItsPathToo() throws {
+    let mac = try Mac()
+    defer { try? FileManager.default.removeItem(atPath: mac.top) }
+    // A preview that someone put where the real app goes, and built in this worktree.
+    let installed = mac.home + "/Applications/FleetWidget.app"
+    try mac.app(installed, id: "dev.fleetwidget.preview9", group: realGroup + ".preview9", stamp: "111")
+    try mac.write(mac.tree + "/build/preview9.stamps", "111\n")
+    let config = mac.home + "/Library/Application Support/FleetWidget/config.json"
+    try mac.write(config, "{}")
+
+    let removed = try mac.cleanUp("--remove")
+    #expect(removed.status == 0, "\(removed.said)")
+    #expect(mac.has(installed) && mac.has(config))
+}

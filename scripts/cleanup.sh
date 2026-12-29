@@ -53,6 +53,21 @@ stamp_of() {
   [[ ! $stamp =~ ^[0-9]+$ ]] || printf '%s' "$stamp"
 }
 
+# The real app, its containers, preferences and config, refused by path as well as by name.
+real_path() {
+  local path home
+  path=$(lower "$1")
+  home=$(lower "$HOME")
+  case $path in
+    "$home/applications/fleetwidget.app" | "$home/applications/fleetwidget.app/"* | \
+      "$home/library/group containers/"*.dev.fleetwidget.shared | \
+      "$home/library/containers/dev.fleetwidget.app" | "$home/library/containers/dev.fleetwidget.app."* | \
+      "$home/library/preferences/dev.fleetwidget.app."* | \
+      "$home/library/application support/fleetwidget"*) return 0 ;;
+  esac
+  return 1
+}
+
 # "identifier<tab>path" for each of this app's registrations.
 registrations() {
   "$lsregister" -dump | awk '
@@ -66,12 +81,11 @@ registrations() {
 }
 
 scan_stale() {
-  local registered id path real
+  local registered id path
   registered=$(registrations) || return 2
-  real=$(lower "$HOME/Applications/FleetWidget.app/")
   while IFS=$tab read -r id path; do
     # The real app is never touched, there or not.
-    [ -n "$path" ] && [ ! -e "$path" ] && [[ $(lower "$path/") != "$real"* ]] || continue
+    [ -n "$path" ] && [ ! -e "$path" ] && ! real_path "$path" || continue
     printf 'stale\t%s\n' "$path"
   done <<< "$registered"
 }
@@ -118,7 +132,7 @@ scan() {
     stamp=$(stamp_of "$app")
     # A name with a tab or a newline would break the list, so such a copy is never taken as ours.
     if [ -n "$id" ] && [ "$id" != "$real_id" ] && [ -n "$stamp" ] && [[ $stamps == *" $id:$stamp "* ]] &&
-      [[ ${app%/*} == "$HOME/Applications" && $app != *[$'\n\t']* ]]; then
+      [[ ${app%/*} == "$HOME/Applications" && $app != *[$'\n\t']* ]] && ! real_path "$app"; then
       printf 'installed\t%s\n' "$app"
       installed+=("$app")
       ids+=("$id")
@@ -189,7 +203,7 @@ if [ "${1:-}" = --remove ]; then
           "$lsregister" -u "$value" > /dev/null 2>&1 || true
           rm -rf "$value"
           ;;
-        data) rm -rf "$value" 2> /dev/null || true ;;
+        data) real_path "$value" || rm -rf "$value" 2> /dev/null || true ;;
       esac
     done <<< "$found"
     [ "$wanted" != process ] || sleep 1
