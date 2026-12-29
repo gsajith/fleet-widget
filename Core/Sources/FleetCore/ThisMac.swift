@@ -1,28 +1,79 @@
+import Darwin
 import Foundation
 
-/// Reads the Mac the app runs on, with commands that only read.
+/// What the app reads of this Mac without a command. Tests pass made-up answers.
+public struct MacFiles: Sendable {
+    /// Free bytes on the startup disk.
+    var freeDisk: @Sendable () -> Int?
+    /// The folder a process works in.
+    var folder: @Sendable (_ pid: Int) -> String?
+    /// Claude Code's own record of the session with this process.
+    var sessionRecord: @Sendable (_ pid: Int) -> Data?
+
+    public static let real = MacFiles(
+        freeDisk: {
+            // What Finder and System Settings call available. It counts files that macOS deletes when it needs the room.
+            let values = try? URL(filePath: "/").resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            return values?.volumeAvailableCapacityForImportantUsage.map(Int.init)
+        },
+        folder: { pid in
+            var info = proc_vnodepathinfo()
+            let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+            guard proc_pidinfo(Int32(pid), PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+            return withUnsafeBytes(of: info.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        },
+        sessionRecord: { pid in
+            let file = URL.homeDirectory.appending(path: ".claude/sessions/\(pid).json")
+            // Anything else could block the sample.
+            guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                values.isRegularFile == true, let size = values.fileSize, size < 65536
+            else { return nil }
+            return try? Data(contentsOf: file)
+        })
+}
+
+/// Reads the Mac the app runs on, with commands and files that it only reads.
 struct ThisMac {
     let runner: any CommandRunner
+    let files: MacFiles
     let agentNames: Set<String>
     /// Text in the name or command line of Hermes, which counts as one agent. Nil when this Mac runs none.
     var hermes: String?
 
-    func sample() async -> Machine {
+    func sample(at now: Date) async -> Machine {
         async let name = output("/usr/sbin/scutil", "--get", "ComputerName")
         async let physicalMemory = output("/usr/sbin/sysctl", "-n", "hw.memsize")
         async let memory = output("/usr/bin/vm_stat")
         async let processes = output("/bin/ps", "-axo", "pid=,ppid=,comm=")
         async let hermes = hermesProcesses()
+        async let boot = output("/usr/sbin/sysctl", "-n", "kern.boottime")
+        let agents = await self.agents(processes, hermes: hermes)
         return await Machine(
             name: trimmed(name) ?? "This Mac",
             kind: .laptop,
             online: true,
             ram: usedMemory(vmStat: memory, physicalMemory: physicalMemory),
-            agents: agents(processes, hermes: hermes))
+            agents: agents?.count,
+            // Finder counts a GB as 1000 MB.
+            diskFreeGB: files.freeDisk().map { $0 / 1_000_000_000 },
+            uptime: uptime(boot, at: now),
+            agentNames: agents?.map(title))
+    }
+
+    private func title(_ agent: AgentProcess) -> String {
+        guard let pid = agent.pid else { return agent.program }
+        let record = files.sessionRecord(pid).flatMap { try? JSONDecoder().decode(SessionRecord.self, from: $0) }
+        return agentName(record, folder: files.folder(pid), program: agent.program)
+    }
+
+    /// Seconds since the start in "{ sec = 1797808721, usec = 751181 } Sun Dec 20 ...", which `uptime` counts from too.
+    private func uptime(_ boot: String?, at now: Date) -> Int? {
+        guard let match = boot?.firstMatch(of: /sec = ([0-9]{1,12}),/), let start = Int(match.1) else { return nil }
+        return max(Int(now.timeIntervalSince1970) - start, 0)
     }
 
     /// Nil when a list could not be read, so that the count is left out rather than too low.
-    private func agents(_ processes: String?, hermes: Set<Int>?) -> Int? {
+    private func agents(_ processes: String?, hermes: Set<Int>?) -> [AgentProcess]? {
         guard let processes, let hermes else { return nil }
         return openAgents(inProcessList: processes, names: agentNames, hermes: hermes)
     }

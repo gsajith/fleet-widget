@@ -26,6 +26,10 @@ Minutes without a reading, such as while the Mac sleeps, leave a gap.
 
 A click on a widget opens a floating panel: a large card for that machine and a small one for each other
 machine. A click on a small card makes it the large one. The numbers change with every reading. Escape or a click anywhere else closes it.
+The large card also has the RAM in use in GB, the free disk space, the uptime and the open agents by name. An agent
+has the name of its Claude Code session, or else that of the folder it works in. Codex in Windows itself shows as
+`codex`, because Windows has no command that names the folder. The names stay in memory and are never saved, so a PC
+that is offline when the app starts has only the count.
 
 A background app with no Dock icon and no menu bar item reads the machines every 5 seconds and saves the
 result for the widget, then asks the widget to reload, so its numbers are about 5 seconds old. That
@@ -68,8 +72,9 @@ rename. When the file has a mistake, every widget says which field to fix. The f
 checkout. Git also ignores a `local/` folder.
 
 The app keeps one SSH connection to each PC open. It sends a PowerShell script through standard input,
-which reads the PC's memory and GPU memory every 5 seconds and its processes every 30, and writes nothing
-there. It looks inside the WSL 2 distributions that are running and leaves a stopped one stopped. When WSL
+which reads the PC's memory, GPU memory, free disk space and uptime every 5 seconds and its processes every 30, and
+writes nothing there. For the names of the agents it also reads Claude Code's session records and, in WSL, the
+folders that processes work in. The PC sends back only those of agents. It looks inside the WSL 2 distributions that are running and leaves a stopped one stopped. When WSL
 does not answer, the card shows no agent count. The script ends when the
 connection does, and the connection ends when the app does. A PC that gave no sample for 30 seconds
 turns grey and says when it was last seen. The app keeps trying it, and waits at most 60 seconds after

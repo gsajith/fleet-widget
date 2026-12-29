@@ -74,10 +74,10 @@ func hermesIsOneMoreAgent(path: String, arguments: String) async throws {
 /// PowerShell takes a curly quote for a straight one, so doubling quotes would not be enough.
 @Test func theNameReachesThePCAsDataOnly() throws {
     let name = "it's ’); Stop-Computer; $(\"x\") `n é"
-    let probe = RemotePC.probe(hermes: name)
+    let probe = RemotePC.probe(agentNames: [], hermes: name)
     #expect(!probe.contains("Stop-Computer") && !probe.contains("’") && !probe.contains("\n"))
     let data = try #require(probe.firstMatch(of: /FromBase64String\('([A-Za-z0-9+\/=]+)'\)/)?.1)
     #expect(Data(base64Encoded: String(data)) == Data(name.utf8))
     // Nothing else in the script depends on the name.
-    #expect(probe.replacing(data, with: "") == RemotePC.probe(hermes: "x").replacing("eA==", with: ""))
+    #expect(probe.replacing(data, with: "") == RemotePC.probe(agentNames: [], hermes: "x").replacing("eA==", with: ""))
 }

@@ -1,0 +1,1 @@
+../../../../App/MachineDetails.swift

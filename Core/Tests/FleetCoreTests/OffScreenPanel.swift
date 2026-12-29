@@ -21,12 +21,12 @@ let log = Logger(subsystem: "dev.fleetwidget.tests", category: "panel")
         panel = Panel(menu: PanelMenu(openAtLogin: login), window: window)
     }
 
-    /// What VoiceOver reads on the panel, each with its place in the window and its actions.
+    /// What VoiceOver reads on the panel, a label or plain text, each with its place in the window and its actions.
     var elements: [(label: String, frame: CGRect, actions: [String])] {
         // SwiftUI's elements answer these calls without adopting NSAccessibilityProtocol.
         func walk(_ element: AnyObject) -> [(label: String, frame: CGRect, actions: [String])] {
             var found: [(label: String, frame: CGRect, actions: [String])] = []
-            if let label = element.accessibilityLabel?(), let frame = element.accessibilityFrame?() {
+            if let label = element.accessibilityLabel?() ?? (element.accessibilityValue?() as Any?) as? String, let frame = element.accessibilityFrame?() {
                 let actions = element.accessibilityCustomActions?()?.map(\.name) ?? []
                 found.append((label, window.convertFromScreen(frame), actions))
             }
