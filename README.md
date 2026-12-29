@@ -91,7 +91,7 @@ other people share with you. Pick one and the app connects to it as `ssh <name>`
   different user name in your `~/.ssh/config`. A Windows PC needs what is described above.
 - Only Windows PCs give numbers so far. A Mac or a Linux machine is listed and stays offline.
 - The app connects only to machines that a widget on this Mac shows, or that the config names. It opens a connection to a
-  detected machine only while Tailscale is on. When you remove the
+  detected machine only when Tailscale was on at the last look, at most a minute ago. When you remove the
   last widget of a detected machine, the app closes its connection.
 - It reads the list once a minute with `tailscale status --json`, which changes nothing in your tailnet.
 - A machine in the config wins: it keeps its name, picture and Hermes text, and is not listed a second time when its
