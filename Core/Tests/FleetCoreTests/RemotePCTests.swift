@@ -155,6 +155,7 @@ func aGarbledLineIsNoSample(line: String) async {
     let start = try #require(pc.starts.withLock { $0.first })
     #expect(start.arguments.first == "/usr/bin/ssh")
     #expect(start.arguments.contains("BatchMode=yes"))
+    #expect(start.arguments.contains("-axkT"))
     #expect(start.arguments.contains("StrictHostKeyChecking=yes"))
     // The alias comes after the options have ended.
     #expect(start.arguments.suffix(3) == ["--", "secret-alias", "powershell -NoProfile -NonInteractive -Command -"])

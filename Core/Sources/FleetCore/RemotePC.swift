@@ -72,9 +72,10 @@ struct RemotePC {
         let options = [
             "BatchMode=yes", "StrictHostKeyChecking=yes", "ConnectTimeout=10", "ServerAliveInterval=5",
             "ServerAliveCountMax=3", "ControlMaster=no", "ControlPath=none", "ClearAllForwardings=yes",
-            "ForwardAgent=no", "PermitLocalCommand=no",
+            "PermitLocalCommand=no",
         ]
-        return ["-T"] + options.flatMap { ["-o", $0] }
+        // No agent, X11 or Kerberos forwarding, and no terminal, whatever the SSH config says.
+        return ["-axkT"] + options.flatMap { ["-o", $0] }
             + ["--", alias, "powershell -NoProfile -NonInteractive -Command -"]
     }
 
