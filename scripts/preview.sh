@@ -42,7 +42,8 @@ while [ $# -gt 0 ]; do
   fi
 done
 # --stop and --remove stand alone, and a panel would close with the app that --once quits.
-if [ -n "$stop$remove" ] && [ -n "$panel$once$snapshot" ] || [ -n "$stop" ] && [ -n "$remove" ]; then usage; fi
+if [ -n "$stop$remove" ] && [ -n "$panel$once$snapshot" ]; then usage; fi
+if [ -n "$stop" ] && [ -n "$remove" ]; then usage; fi
 if [ -n "$panel" ] && [ -n "$once" ]; then usage; fi
 if [ -n "$snapshot" ]; then
   [[ $snapshot == /* ]] || snapshot=${CALLER_PWD:-.}/$snapshot
@@ -134,6 +135,12 @@ if [ -n "$snapshot" ] && ! "$built/Contents/MacOS/"* -screenshots "$derived/chec
   "$lsregister" -u "$built" > /dev/null || true
   echo "$snapshot is not a saved snapshot." >&2
   exit 1
+fi
+# The app reads a copy in the build folder. It may not be allowed to read where the file is, such as
+# the Desktop, when the terminal is.
+if [ -n "$snapshot" ]; then
+  cp "$snapshot" "$derived/snapshot.json"
+  snapshot=$derived/snapshot.json
 fi
 stop_copy
 mkdir -p "$HOME/Applications"
