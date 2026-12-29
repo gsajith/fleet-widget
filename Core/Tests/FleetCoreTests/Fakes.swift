@@ -5,11 +5,12 @@ import Synchronization
 
 /// Answers each command with prepared text. A command with no answer fails.
 struct ScriptedRunner: CommandRunner {
-    /// Keyed by the executable's name, such as "ps".
+    /// Keyed by the executable's name, such as "ps", or by that and the last argument.
     var answers: [String: String]
 
     func run(_ executable: String, _ arguments: [String]) async throws -> String {
-        guard let answer = answers[URL(filePath: executable).lastPathComponent] else {
+        let name = URL(filePath: executable).lastPathComponent
+        guard let answer = answers["\(name) \(arguments.last ?? "")"] ?? answers[name] else {
             throw CocoaError(.executableNotLoadable)
         }
         return answer
