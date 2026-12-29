@@ -141,7 +141,7 @@ enum CardSize {
     var margin: CGFloat { pick(14, 20) }
     var dot: CGFloat { pick(7, 10) }
     /// The square's picture reaches a little into the space above and below.
-    var pictureInset: CGFloat { pick(-3, 10) }
+    var pictureInset: CGFloat { pick(-3, 18) }
     var pictureGap: CGFloat { pick(10, 14) }
     var nameHeight: CGFloat { pick(18, 28) }
     var nameGap: CGFloat { pick(2, 3) }

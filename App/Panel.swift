@@ -12,7 +12,7 @@ import SwiftUI
 
     private let window = PanelWindow(
         contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-    private let cards = NSHostingView(rootView: PanelContent(machines: [], columns: 1))
+    private let cards = NSHostingView(rootView: PanelContent(machines: [], enlarge: { _ in }))
     /// Where the click was. Nil while the panel is closed.
     private var place: (point: CGPoint, screen: CGRect)?
     private var machine: String?
@@ -44,9 +44,12 @@ import SwiftUI
     private func draw() {
         guard let place, let snapshot else { return }
         let machines = snapshot.machines(startingWith: machine)
-        let layout = PanelLayout(cards: machines.count, in: place.screen)
-        cards.rootView = PanelContent(machines: machines, columns: layout.columns)
-        window.setFrame(layout.frame(near: place.point).insetBy(dx: -PanelContent.shadowRoom, dy: -PanelContent.shadowRoom), display: true)
+        let layout = PanelLayout(machines: machines.count)
+        cards.rootView = PanelContent(machines: machines) { [weak self] in
+            self?.machine = $0.name
+            self?.draw()
+        }
+        window.setFrame(layout.frame(near: place.point, in: place.screen).insetBy(dx: -PanelContent.shadowRoom, dy: -PanelContent.shadowRoom), display: true)
         guard !window.isVisible else { return }
         window.animationBehavior = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .none : .utilityWindow
         window.makeKeyAndOrderFront(nil)
@@ -75,28 +78,39 @@ private struct PanelContent: View {
     /// The glass casts a soft shadow, which the window's edge would cut off.
     static let shadowRoom: CGFloat = 24
     let machines: [Machine]
-    let columns: Int
+    let enlarge: (Machine) -> Void
 
     var body: some View {
-        PanelCards(machines: machines, columns: columns) { Glass() }.padding(Self.shadowRoom)
+        PanelCards(machines: machines, enlarge: enlarge) { Glass() }.padding(Self.shadowRoom)
     }
 }
 
-/// The widget's own card in its large size, one for each machine.
+/// The widget's own cards: the first machine large, the others as squares. A click on a square makes
+/// that machine the large one.
 struct PanelCards<Backing: View>: View {
     let machines: [Machine]
-    let columns: Int
+    var enlarge: (Machine) -> Void = { _ in }
     @ViewBuilder let glass: () -> Backing
 
     var body: some View {
-        LazyVGrid(
-            columns: Array(repeating: GridItem(.fixed(PanelLayout.card.width), spacing: PanelLayout.gap), count: columns),
-            alignment: .leading, spacing: PanelLayout.gap
-        ) {
-            ForEach(machines, id: \.name) { machine in
-                MachineCard(machine: machine, size: .large)
-                    .frame(width: PanelLayout.card.width, height: PanelLayout.card.height)
+        HStack(alignment: .top, spacing: PanelLayout.gap) {
+            if let first = machines.first {
+                MachineCard(machine: first, size: .large)
+                    .frame(width: PanelLayout.large.width, height: PanelLayout.large.height)
                     .background { glass() }
+            }
+            ForEach(Array(stride(from: 1, to: machines.count, by: 2)), id: \.self) { top in
+                VStack(spacing: PanelLayout.gap) {
+                    ForEach(machines[top..<min(top + 2, machines.count)], id: \.name) { machine in
+                        Button { enlarge(machine) } label: {
+                            MachineCard(machine: machine)
+                                .frame(width: PanelLayout.square, height: PanelLayout.square)
+                                .background { glass() }
+                                .contentShape(.rect(cornerRadius: 28, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
         }
     }

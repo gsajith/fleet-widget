@@ -12,12 +12,12 @@ outside demo mode.
   <img src="docs/screenshots/widget-light.png" width="344" alt="Two widgets in demo mode, each showing a made-up machine">
 </picture>
 
-A click on a widget opens a floating panel with a large card for every machine, the clicked one first.
-Its numbers change with every reading. Escape or a click anywhere else closes it.
+A click on a widget opens a floating panel: a large card for that machine and a small one for each other
+machine. A click on a small card makes it the large one. The numbers change with every reading. Escape or a click anywhere else closes it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.png">
-  <img src="docs/screenshots/panel-light.png" width="592" alt="The panel in demo mode, with a large card for each of two made-up machines">
+  <img src="docs/screenshots/panel-light.png" width="466" alt="The panel in demo mode, with a large card for one made-up machine and a small one for another">
 </picture>
 
 A background app with no Dock icon and no menu bar item reads the Mac every 5 seconds and saves the

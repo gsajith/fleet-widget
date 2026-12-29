@@ -35,30 +35,26 @@ extension Snapshot {
     }
 }
 
-/// The panel's size and place: cards in rows, as many beside each other as the screen takes.
-public struct PanelLayout: Equatable, Sendable {
-    public static let card = CGSize(width: 290, height: 324)
+/// The panel's size and place: one large card, then the squares of the other machines, two to a column.
+public struct PanelLayout: Sendable {
+    /// The size macOS gives a small widget.
+    public static let square: CGFloat = 164
     public static let gap: CGFloat = 12
+    /// As tall as two squares and the gap between them.
+    public static let large = CGSize(width: 290, height: 2 * square + gap)
 
-    public let columns: Int
-    public let rows: Int
-    private let screen: CGRect
+    public let size: CGSize
 
-    /// The screen's visible part, without the menu bar and the Dock.
-    public init(cards: Int, in screen: CGRect) {
-        self.screen = screen
-        let fitting = Int((screen.width + Self.gap) / (Self.card.width + Self.gap))
-        columns = max(1, min(cards, fitting))
-        rows = (cards + columns - 1) / columns
+    public init(machines: Int) {
+        let columns = CGFloat(machines / 2)
+        size = CGSize(width: Self.large.width + columns * (Self.gap + Self.square), height: Self.large.height)
     }
 
-    /// Centered on the point, then moved inside the screen.
-    public func frame(near point: CGPoint) -> CGRect {
-        let width = CGFloat(columns) * (Self.card.width + Self.gap) - Self.gap
-        let height = CGFloat(rows) * (Self.card.height + Self.gap) - Self.gap
-        return CGRect(
-            x: min(max(point.x - width / 2, screen.minX), screen.maxX - width),
-            y: min(max(point.y - height / 2, screen.minY), screen.maxY - height),
-            width: width, height: height)
+    /// Centered on the point, then moved inside the screen's visible part.
+    public func frame(near point: CGPoint, in screen: CGRect) -> CGRect {
+        CGRect(
+            x: min(max(point.x - size.width / 2, screen.minX), screen.maxX - size.width),
+            y: min(max(point.y - size.height / 2, screen.minY), screen.maxY - size.height),
+            width: size.width, height: size.height)
     }
 }
