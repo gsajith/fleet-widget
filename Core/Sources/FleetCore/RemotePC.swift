@@ -231,7 +231,8 @@ struct RemotePC {
         ]
         // No agent, X11 or Kerberos forwarding, and no terminal, whatever the SSH config says.
         return ["-axkT"] + options.flatMap { ["-o", $0] }
-            + ["--", alias, "powershell -NoProfile -NonInteractive -Command -"]
+            // The full path, because `cmd.exe` looks for a bare name in the folder of the user first.
+            + ["--", alias, #"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command -"#]
     }
 
     /// The sessions in a line that `writeAgents` describes. Nil when one list is missing or unreadable, so

@@ -158,7 +158,7 @@ func aGarbledLineIsNoSample(line: String) async {
     #expect(start.arguments.contains("-axkT"))
     #expect(start.arguments.contains("StrictHostKeyChecking=yes"))
     // The alias comes after the options have ended.
-    #expect(start.arguments.suffix(3) == ["--", "secret-alias", "powershell -NoProfile -NonInteractive -Command -"])
+    #expect(start.arguments.suffix(3) == ["--", "secret-alias", #"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command -"#])
     #expect(start.input == RemotePC.probe(agentNames: ["claude", "codex"]))
     #expect(!start.input.contains("\n"))
 }
