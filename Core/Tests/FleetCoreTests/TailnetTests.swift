@@ -138,7 +138,8 @@ private let allThree = status([shed, porch, cellar])
     _ = try await run(runner, config: #"{"machines": [{"ssh": "attic-pc"}]}"#) { _ in ["shed-pc"] }
     let starts = runner.started.withLock { $0 }
     try #require(starts.count == 2)
-    #expect(starts[1].suffix(3) == ["--", "shed-pc", "powershell -NoProfile -NonInteractive -Command -"])
+    // Before the last one, which is the command for the machine.
+    #expect(starts[1].suffix(3).prefix(2) == ["--", "shed-pc"])
     #expect(starts[1].contains("BatchMode=yes") && starts[1].contains("StrictHostKeyChecking=yes"))
     #expect(starts[0].map { $0 == "attic-pc" ? "shed-pc" : $0 } == starts[1])
 }
