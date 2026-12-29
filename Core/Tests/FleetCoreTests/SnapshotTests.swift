@@ -100,3 +100,8 @@ func aFileWithAnImpossibleFigureIsNoSnapshot(old: String, new: String) throws {
 func aHistoryValueOutsideZeroToOneIsDroppedAndItsMinuteLeftEmpty(value: String) throws {
     #expect(try ram(savedWith: "0.5", replacedBy: value)?.history == [0.25, nil, 0.75])
 }
+
+/// With nothing used, only the check on installed stands between this and a division by 0.
+@Test func nothingUsedOfNothingInstalledIsNoMemory() {
+    #expect(Memory(used: 0, installed: 0) == nil)
+}
