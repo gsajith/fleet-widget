@@ -14,8 +14,7 @@ private let growCurve = Animation.smooth(duration: growTime)
         didSet { draw() }
     }
 
-    let window = PanelWindow(
-        contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+    private let window: PanelWindow
     private let content = PanelContent()
     /// Where the click was. Nil while the panel is closed or closing.
     private var place: (point: CGPoint, screen: CGRect)?
@@ -23,8 +22,10 @@ private let growCurve = Animation.smooth(duration: growTime)
     private var clicks: Any?
     private let menu: PanelMenu
 
-    init(menu: PanelMenu) {
+    /// Tests pass a window of their own, which stays off screen.
+    init(menu: PanelMenu, window: PanelWindow = PanelWindow()) {
         self.menu = menu
+        self.window = window
         window.contentView = NSHostingView(
             rootView: PanelView(content: content) { [weak self] in self?.enlarge($0) } perform: { [weak self] in self?.perform(action: $0) })
         window.onEscape = { [weak self] in self?.close() }
@@ -71,10 +72,7 @@ private let growCurve = Animation.smooth(duration: growTime)
         guard !window.isVisible else { return }
 
         window.makeKeyAndOrderFront(nil)
-        // Reports clicks in other apps only, so a click on the panel keeps it open.
-        clicks = clicks ?? NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.close() }
-        }
+        clicks = clicks ?? window.watchClicksElsewhere { [weak self] in self?.close() }
         // After the square was drawn once, or there is nothing to grow from.
         DispatchQueue.main.async { [self] in
             guard self.place != nil else { return }
@@ -110,7 +108,11 @@ private let growCurve = Animation.smooth(duration: growTime)
 }
 
 /// A window without a title bar refuses the keyboard, and Escape needs it.
-final class PanelWindow: NSPanel {
+class PanelWindow: NSPanel {
+    convenience init() {
+        self.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+    }
+
     var onEscape = {}
     /// Opens on a right-click or Control-click anywhere on the panel. Its shortcuts work while the panel has
     /// the keyboard, because the app has no menu bar.
@@ -124,7 +126,14 @@ final class PanelWindow: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         let opensMenu = event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control)
         guard opensMenu, let contextMenu, let contentView else { return super.sendEvent(event) }
-        NSMenu.popUpContextMenu(contextMenu, with: event, for: contentView)
+        open(contextMenu, at: event, in: contentView)
+    }
+    func open(_ menu: NSMenu, at click: NSEvent, in view: NSView) { NSMenu.popUpContextMenu(menu, with: click, for: view) }
+    /// Reports clicks in other apps only, so a click on the panel keeps it open.
+    func watchClicksElsewhere(_ report: @escaping @MainActor () -> Void) -> Any? {
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { _ in
+            MainActor.assumeIsolated { report() }
+        }
     }
 }
 
@@ -149,10 +158,7 @@ private struct PanelView: View {
     var body: some View {
         // With Reduce Motion the cards stay in their places and only fade.
         let start = content.isOpen || reduceMotion ? nil : CGPoint(x: content.start.x - content.corner.x, y: content.start.y - content.corner.y)
-        PanelCards(machines: content.machines, layout: content.layout, start: start, shown: content.isOpen ? 1 : 0, enlarge: enlarge) { Glass() }
-            .accessibilityActions {
-                ForEach(content.actions, id: \.self) { action in Button(action) { perform(action) } }
-            }
+        PanelCards(machines: content.machines, layout: content.layout, start: start, shown: content.isOpen ? 1 : 0, enlarge: enlarge, actions: content.actions, perform: perform) { Glass() }
             .offset(x: content.corner.x, y: content.corner.y)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -167,6 +173,9 @@ struct PanelCards<Backing: View>: View {
     var start: CGPoint?
     var shown = 1.0
     var enlarge: (Machine) -> Void = { _ in }
+    /// What VoiceOver offers on every card.
+    var actions: [String] = []
+    var perform: (String) -> Void = { _ in }
     @ViewBuilder let glass: () -> Backing
 
     var body: some View {
@@ -179,6 +188,10 @@ struct PanelCards<Backing: View>: View {
                     // The first card is there at once and the others come out from behind it.
                     shown: index == 0 ? shown * 3 : shown,
                     glass: glass)
+                    // Not on the whole panel: that stretches the squares' buttons over it for VoiceOver.
+                    .accessibilityActions {
+                        ForEach(actions, id: \.self) { action in Button(action) { perform(action) } }
+                    }
                     .overlay {
                         if index > 0 {
                             Button { enlarge(machine) } label: { Color.clear.contentShape(.rect) }
