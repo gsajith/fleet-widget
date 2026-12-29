@@ -210,7 +210,8 @@ To remove everything, follow "Remove it" in the [README](README.md#remove-it).
 - `./run.sh demo` replaces the running app's numbers with made-up machines. `./run.sh` brings the real ones back.
 - `./run.sh preview` installs a second app with made-up machines beside the real one. Once its widget is on the
   desktop, a second run checks that it drew. `./run.sh preview --remove` removes it.
-- `swift test --package-path Core` runs the tests. Works when the last line says that the test run passed.
+- `swift test --package-path Core` runs the tests. Works when a line near the end says that the test
+  run passed. A last line with "SKIPPED" means that the tests of the PC's script need PowerShell 7.
 
 Only the check scripts need the Accessibility permission: `./run.sh preview` with a placed widget, and
 `swift scripts/placed.swift desktop`. They say so when it is missing:

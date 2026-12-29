@@ -119,7 +119,7 @@ private let powerShell: String? = {
         + (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init))
         .map { $0 + "/pwsh" }.first { FileManager.default.isExecutableFile(atPath: $0) }
     if found == nil {
-        atexit { fputs("\n!!! SKIPPED: the PC probe was NOT tested, because PowerShell 7 is not installed. See \"Work on it\" in the README.\n", stderr) }
+        atexit { fputs("\n!!! SKIPPED: the PC probe was NOT tested, because PowerShell 7 is not installed. See docs/development.md.\n", stderr) }
     }
     return found
 }()
