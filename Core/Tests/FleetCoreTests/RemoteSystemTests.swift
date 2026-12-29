@@ -12,10 +12,12 @@ private final class Remote: CommandRunner {
     let system: @Sendable (TimeInterval) -> RemoteSystem?
     let clock: FakeClock
     let sample: String
+    /// Without, the shell prints something that names no system.
+    let answersTheQuestion: Bool
     let commands = Mutex<[(at: TimeInterval, command: String, input: String)]>([])
 
-    init(until end: TimeInterval, sample: String = "ram 4194304 16777216 17179869184", system: @escaping @Sendable (TimeInterval) -> RemoteSystem?) {
-        (clock, self.sample, self.system) = (FakeClock(until: end), sample, system)
+    init(until end: TimeInterval, sample: String = "ram 4194304 16777216 17179869184", answersTheQuestion: Bool = true, system: @escaping @Sendable (TimeInterval) -> RemoteSystem?) {
+        (clock, self.sample, self.answersTheQuestion, self.system) = (FakeClock(until: end), sample, answersTheQuestion, system)
     }
 
     func run(_ executable: String, _ arguments: [String]) async throws -> String {
@@ -26,7 +28,7 @@ private final class Remote: CommandRunner {
         let now = clock.now.timeIntervalSince(FakeClock.start)
         commands.withLock { $0.append((now, arguments.last!, input)) }
         let running = system(now)
-        if arguments.last == RemoteSystem.question { return Answer(lines: running.map { answers[$0]! } ?? []) }
+        if arguments.last == RemoteSystem.question { return Answer(lines: running.map { answersTheQuestion ? answers[$0]! : ["fleet-system /home/me /*"] } ?? []) }
         // Each probe ends at once on a system that is not its own.
         let fits = running.map { input == $0.probe(agentNames: ["claude", "codex"], hermes: nil) } ?? false
         return Probe(remote: self, system: fits ? running : nil)
@@ -102,6 +104,12 @@ func aWrongSystemInTheConfigShowsOnThatMachineOnly(wanted: RemoteSystem, found: 
     let snapshot = Snapshot(takenAt: FakeClock.start, machines: [mac, machine])
     #expect(Reading(of: "Shed Box", in: snapshot) == .problem(text))
     #expect(Reading(of: nil, in: snapshot) == .machine(mac))
+}
+
+@Test func aSystemInTheConfigIsTriedAgainWhenTheQuestionGetsNoAnswer() async throws {
+    let machines = try await run(Remote(until: 200, answersTheQuestion: false) { (30..<50).contains($0) ? nil : .linux }, os: "linux")
+    #expect(machines[25]?.online == true)
+    #expect(machines[200]?.online == true && machines[200]?.problem == nil)
 }
 
 /// Such as a machine with two systems, started in the other one.

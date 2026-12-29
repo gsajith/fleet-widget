@@ -231,7 +231,8 @@ struct RemotePC {
             } else if connection.ended || !isRecent(heard, at: now) {
                 connection.stop()
                 self.connection = nil
-                if !gaveSample { system = nil }
+                // The config's word stands again after a question that got no answer.
+                if !gaveSample { system = answer == nil ? nil : remote.system }
                 retryAt = now + delay
                 delay = min(delay * 2, Self.retryDelays.upperBound)
             }
