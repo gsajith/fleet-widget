@@ -6,7 +6,7 @@ import WidgetKit
 // The background process: it samples the machines and saves each snapshot for the widget.
 // Launch arguments, passed after `open FleetWidget.app --args`:
 //   -demo YES              show made-up machines instead of this Mac
-//   -screenshots <folder>  draw the demo widget to PNG files, then quit
+//   -screenshots <folder>  draw demo widgets to PNG files, then quit
 
 let log = Logger(subsystem: "dev.fleetwidget.app", category: "app")
 let app = NSApplication.shared

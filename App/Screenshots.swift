@@ -14,34 +14,37 @@ private struct StandInGlass: View {
     }
 }
 
-/// Draws the widget's view at the size of a medium widget, without placing one on the desktop.
+/// Draws widgets side by side at their real size, without placing one on the desktop.
 @MainActor
 func saveScreenshots(to folder: URL) throws {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let demo = Snapshot.demo()
-    var offline = demo
-    offline.machines[1].online = false
-    // What a Mac on its own shows outside demo mode.
-    var unrecorded = demo
-    unrecorded.machines = [demo.machines[0]]
-    unrecorded.machines[0].ram?.history = nil
-    let states: [(name: String, snapshot: Snapshot?)] = [
-        ("two-machines", demo),
-        ("one-machine", Snapshot(takenAt: demo.takenAt, machines: [demo.machines[0]])),
-        ("one-offline", offline),
-        ("no-history", unrecorded),
+    let machines = Snapshot.demo().machines
+    let laptop = machines[0], pc = machines[1]
+    var offline = pc
+    offline.online = false
+    // What a machine shows outside demo mode.
+    var unrecorded = laptop
+    unrecorded.ram?.history = nil
+    let states: [(name: String, readings: [Reading])] = [
+        ("two-machines", [.machine(laptop), .machine(pc)]),
+        ("one-offline", [.machine(laptop), .machine(offline)]),
+        ("no-history", [.machine(unrecorded)]),
         // The clear and tinted appearances of macOS.
-        ("one-color", offline),
-        ("no-snapshot", nil),
+        ("one-color", [.machine(laptop), .machine(offline)]),
+        ("messages", [.none, .removed(name: pc.name)]),
     ]
-    for (name, snapshot) in states {
+    for (name, readings) in states {
         for scheme in [ColorScheme.light, .dark] {
             let renderer = ImageRenderer(
-                content: FleetView(snapshot: snapshot)
-                    .frame(width: 344, height: 164)
-                    .background { StandInGlass() }
-                    .environment(\.widgetRenderingMode, name == "one-color" ? .accented : .fullColor)
-                    .environment(\.colorScheme, scheme))
+                content: HStack(spacing: 16) {
+                    ForEach(readings.indices, id: \.self) { index in
+                        FleetView(reading: readings[index])
+                            .frame(width: 164, height: 164)
+                            .background { StandInGlass() }
+                    }
+                }
+                .environment(\.widgetRenderingMode, name == "one-color" ? .accented : .fullColor)
+                .environment(\.colorScheme, scheme))
             renderer.scale = 2
             guard let image = renderer.cgImage,
                 let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])

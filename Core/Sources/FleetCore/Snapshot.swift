@@ -3,6 +3,7 @@ import Foundation
 /// What the app saves for the widget: the latest sample of every machine.
 public struct Snapshot: Codable, Equatable, Sendable {
     public var takenAt: Date
+    /// This Mac comes first. A name is what a widget remembers its machine by.
     public var machines: [Machine]
 
     public init(takenAt: Date, machines: [Machine]) {
@@ -71,6 +72,28 @@ extension Machine {
     public var sizes: String? {
         let parts = [ram.map { "\($0.installedGB) GB" }, vram.map { "\($0.installedGB) GB VRAM" }].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// What one widget has to show.
+public enum Reading: Equatable, Sendable {
+    /// No snapshot was saved yet, or it cannot be read.
+    case none
+    case machine(Machine)
+    /// The chosen machine is no longer in the snapshot.
+    case removed(name: String)
+
+    /// Without a name, this Mac.
+    public init(of name: String?, in snapshot: Snapshot?) {
+        guard let machines = snapshot?.machines, let thisMac = machines.first else {
+            self = .none
+            return
+        }
+        guard let name else {
+            self = .machine(thisMac)
+            return
+        }
+        self = machines.first { $0.name == name }.map(Reading.machine) ?? .removed(name: name)
     }
 }
 

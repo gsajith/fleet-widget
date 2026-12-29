@@ -2,32 +2,35 @@ import FleetCore
 import SwiftUI
 import WidgetKit
 
-/// Everything inside the widget: the machines side by side, or a message while there is no snapshot.
-/// The cards reach the widget's edges, so the widget must not add margins.
+/// Everything inside the widget: one machine, or a message when there is nothing to show of it.
+/// The card reaches the widget's edges, so the widget must not add margins.
 struct FleetView: View {
-    let snapshot: Snapshot?
+    let reading: Reading
 
     var body: some View {
-        if let snapshot {
-            HStack(spacing: 6) {
-                // A medium widget has room for two cards.
-                ForEach(snapshot.machines.prefix(2), id: \.name) { MachineCard(machine: $0) }
-            }
-        } else {
-            VStack(spacing: 6) {
-                Image(systemName: "laptopcomputer").font(.title2).foregroundStyle(.secondary)
-                Text("No readings yet").font(.headline)
-                Text("Open Fleet Widget to start.").font(.subheadline).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityElement(children: .combine)
+        switch reading {
+        case .machine(let machine): MachineCard(machine: machine)
+        case .removed(let name): message(name, "Removed from your machines.")
+        case .none: message("No readings yet", "Open Fleet Widget to start.")
         }
+    }
+
+    private func message(_ title: String, _ detail: String) -> some View {
+        VStack(spacing: 4) {
+            Text(title).font(.headline).lineLimit(2)
+            Text(detail).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { CardGlass() }
+        .accessibilityElement(children: .combine)
     }
 }
 
 /// One machine on its own piece of glass: picture, name and running agents, installed sizes, then RAM
-/// and VRAM as columns. Every row has a fixed height and the picture takes the rest, so cards side by
-/// side line up whatever they hold.
+/// and VRAM as columns. Every row has a fixed height and the picture takes the rest, so widgets
+/// side by side line up whatever they hold.
 struct MachineCard: View {
     let machine: Machine
     @Environment(\.colorScheme) private var scheme
@@ -66,7 +69,7 @@ struct MachineCard: View {
         .lineLimit(1)
         .padding(14)
         .overlay(alignment: .topLeading) { status.padding(14) }
-        .background { if renderingMode == .fullColor { CardGlass() } }
+        .background { CardGlass() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(machine.sentence)
     }
@@ -112,10 +115,18 @@ struct MachineCard: View {
 /// and bottom edges.
 private struct CardGlass: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.widgetRenderingMode) private var renderingMode
     /// The corner radius of the widget itself.
     private let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
 
     var body: some View {
+        // The clear and tinted appearances of macOS bring their own glass.
+        if renderingMode == .fullColor {
+            glass
+        }
+    }
+
+    private var glass: some View {
         ZStack {
             shape.fill(light([(0, 0.2), (0.35, 0.1), (0.7, 0.05), (1, 0.08)]))
             shape.strokeBorder(.black.opacity(scheme == .dark ? 0.16 : 0.06), lineWidth: 0.5)
