@@ -17,7 +17,7 @@ fi
 chrome=${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}
 [ -x "$chrome" ] || { echo "Google Chrome is missing. Name another Chromium in CHROME." >&2; exit 1; }
 
-# The build has the real app's identifier, so macOS must not keep it beside the installed one.
+# look-shots builds under its own identifier. macOS must not keep that build all the same.
 built=$PWD/build/shots/Build/Products/Release/FleetWidget.app
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 profile=$(mktemp -d)
