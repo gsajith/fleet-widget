@@ -16,8 +16,8 @@ if ! xcodebuild -project FleetWidget.xcodeproj -scheme FleetWidget -configuratio
   exit 1
 fi
 
-if pkill -x FleetWidget; then
-  while pgrep -xq FleetWidget; do sleep 0.1; done
+if pkill -U "$UID" -x FleetWidget; then
+  while pgrep -U "$UID" -xq FleetWidget; do sleep 0.1; done
 fi
 args=()
 [ "${1:-}" = demo ] && args=(--args -demo YES)
