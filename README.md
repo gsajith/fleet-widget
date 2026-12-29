@@ -2,9 +2,10 @@
 
 A small macOS widget that shows how one of your machines is doing: its name, whether it is online, the
 number of open Claude Code and Codex sessions, its installed RAM and the share in use. Add it once for
-each machine. It reads the Mac it runs on, and Windows PCs over SSH. A PC shows its RAM so far, not
-its agents or VRAM. A machine that runs Hermes, an assistant that works in the background, can show a small
-wing: filled while Hermes runs, an outline while it does not. Hermes is not in the count of sessions.
+each machine. It reads the Mac it runs on, and Windows PCs over SSH. A PC with its own GPU memory also
+shows that as VRAM. A PC does not show its agents so far. A machine that runs Hermes, an assistant that
+works in the background, can show a small wing: filled while Hermes runs, an outline while it does not.
+Hermes is not in the count of sessions.
 
 The line under each figure is the last hour, a point per minute. It survives a restart of the app.
 Minutes without a reading, such as while the Mac sleeps, leave a gap.
@@ -66,8 +67,8 @@ rename. When the file has a mistake, every widget says which field to fix. The f
 checkout. Git also ignores a `local/` folder.
 
 The app keeps one SSH connection to each PC open. It sends a PowerShell script through standard input,
-which reads the PC's memory about every 5 seconds and writes nothing there. With a `hermes` text it also
-goes through the running processes, and sends back only whether one matched. The script ends when the
+which reads the PC's memory and GPU memory about every 5 seconds and writes nothing there. With a `hermes`
+text it also goes through the running processes, and sends back only whether one matched. The script ends when the
 connection does, and the connection ends when the app does. A PC that gave no sample for 30 seconds
 turns grey and says when it was last seen. The app keeps trying it, and waits at most 60 seconds after
 a failed try.
