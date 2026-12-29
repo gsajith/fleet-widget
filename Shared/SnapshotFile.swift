@@ -4,6 +4,10 @@ import Foundation
 let previewStamp: String? = (Bundle.main.object(forInfoDictionaryKey: "PreviewStamp") as? String)
     .flatMap { $0.isEmpty ? nil : $0 }
 
+/// The preview copy's suffix, shown on its squares to tell two copies apart. Nil without one.
+let previewSuffix: String? = (Bundle.main.object(forInfoDictionaryKey: "PreviewSuffix") as? String)
+    .flatMap { $0.isEmpty ? nil : $0 }
+
 /// The snapshot in the app group container, written by the app and read by the widget.
 enum SnapshotFile {
     static let url = groupFolder.appending(path: "snapshot.json")

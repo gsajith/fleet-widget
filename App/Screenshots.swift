@@ -26,14 +26,25 @@ private struct PlaceholderShape: View {
     }
 }
 
-/// Draws widgets side by side and the panel, all at their real size, without opening anything.
+/// Draws widgets side by side and the panel, all at their real size, without opening anything. With a
+/// snapshot it draws that one, and otherwise every state with made-up machines.
 @MainActor
-func saveScreenshots(to folder: URL) throws {
+func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
     // While the exact GPU shader for a shape compiles in the background, SwiftUI draws with a general one that
     // rounds colors differently, so the bytes depended on timing. This makes it wait for the exact one. It is a
     // private setting of RenderBox, the library under SwiftUI, so it has to be set before the first drawing.
     setenv("RB_UBER_SHADER", "0", 1)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    if let given {
+        let readings = given.problem.map { [Reading.problem($0)] } ?? given.machines.map(Reading.machine)
+        for scheme in [ColorScheme.light, .dark] {
+            try save(widgets(readings, .fresh), as: "snapshot", scheme, to: folder)
+            if given.problem == nil {
+                try save(panel(given.machines), as: "panel", scheme, to: folder)
+            }
+        }
+        return
+    }
     let machines = Snapshot.demo().machines
     let laptop = machines[0], pc = machines[1]
     var offline = pc
@@ -50,6 +61,8 @@ func saveScreenshots(to folder: URL) throws {
     var neverReached = remoteOffline
     neverReached.ram = nil
     neverReached.lastSeen = nil
+    var unread = remote
+    unread.ram = nil
     var longName = laptop
     longName.name = "Somebody's Extra Long Laptop Name"
     // The user's own picture, as the app keeps it: a file with clear parts.
@@ -77,6 +90,7 @@ func saveScreenshots(to folder: URL) throws {
         ("one-color", [.machine(laptop), .machine(offline)], .fresh),
         ("remote-pc", [.machine(remote), .machine(remoteOffline), .machine(longAgo), .machine(neverReached)], .fresh),
         ("own-picture", [.machine(laptop), .machine(pictured), .machine(picturedOffline)], .fresh),
+        ("no-ram", [.machine(laptop), .machine(unread)], .fresh),
         ("long-name", [.machine(longName)], .fresh),
         ("config-problem", [.problem("\"ssh\" in machine 2 is missing.")], .fresh),
         ("messages", [.none, .removed(name: pc.name)], .fresh),
@@ -84,15 +98,8 @@ func saveScreenshots(to folder: URL) throws {
     for (name, readings, age) in states {
         for scheme in [ColorScheme.light, .dark] {
             try save(
-                HStack(spacing: 16) {
-                    ForEach(readings.indices, id: \.self) { index in
-                        FleetView(reading: readings[index], age: age)
-                            .frame(width: 164, height: 164)
-                            .background { StandInGlass() }
-                    }
-                }
-                .environment(\.widgetRenderingMode, name == "one-color" ? .accented : .fullColor)
-                .environment(\.pictures, pictures),
+                widgets(readings, age).environment(\.widgetRenderingMode, name == "one-color" ? .accented : .fullColor)
+                    .environment(\.pictures, pictures),
                 as: name, scheme, to: folder)
         }
     }
@@ -101,12 +108,23 @@ func saveScreenshots(to folder: URL) throws {
             ("panel", [laptop, pc]), ("panel-pc", [remote, laptop]), ("panel-pc-offline", [remoteOffline, laptop, offline]),
             ("panel-own-picture", [pictured, laptop]),
         ] {
-            try save(
-                PanelCards(machines: machines, layout: PanelLayout(machines: machines.count)) { StandInGlass() }
-                    .environment(\.pictures, pictures),
-                as: name, scheme, to: folder)
+            try save(panel(machines).environment(\.pictures, pictures), as: name, scheme, to: folder)
         }
     }
+}
+
+@MainActor private func widgets(_ readings: [Reading], _ age: Age) -> some View {
+    HStack(spacing: 16) {
+        ForEach(readings.indices, id: \.self) { index in
+            FleetView(reading: readings[index], age: age)
+                .frame(width: 164, height: 164)
+                .background { StandInGlass() }
+        }
+    }
+}
+
+@MainActor private func panel(_ machines: [Machine]) -> some View {
+    PanelCards(machines: machines, layout: PanelLayout(machines: machines.count)) { StandInGlass() }
 }
 
 @MainActor private func save(_ view: some View, as name: String, _ scheme: ColorScheme, to folder: URL) throws {
