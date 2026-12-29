@@ -21,11 +21,10 @@ func saveScreenshots(to folder: URL) throws {
     let demo = Snapshot.demo()
     var offline = demo
     offline.machines[1].online = false
+    // What a Mac on its own shows outside demo mode.
     var unrecorded = demo
-    for index in unrecorded.machines.indices {
-        unrecorded.machines[index].ram?.history = nil
-        unrecorded.machines[index].vram?.history = nil
-    }
+    unrecorded.machines = [demo.machines[0]]
+    unrecorded.machines[0].ram?.history = nil
     let states: [(name: String, snapshot: Snapshot?)] = [
         ("two-machines", demo),
         ("one-machine", Snapshot(takenAt: demo.takenAt, machines: [demo.machines[0]])),
