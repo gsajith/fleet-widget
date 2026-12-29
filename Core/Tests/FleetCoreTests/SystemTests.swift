@@ -43,6 +43,15 @@ private func eventually(_ condition: () -> Bool) async throws -> Bool {
     #expect(lines == ["it's $HOME", "half line"])
 }
 
+/// `ssh` says there why it could not connect. Only the end is kept.
+@Test func aLongCommandHandsOverTheEndOfItsErrors() async throws {
+    let command = try SystemCommandRunner().start(
+        "/bin/sh", ["-c", "seq 1 20000 >&2; echo 'Host key verification failed.' >&2; echo out"], input: "")
+    #expect(try await eventually { command.ended && command.errors.hasSuffix("Host key verification failed.\n") })
+    #expect(command.errors.utf8.count == 4096)
+    #expect(command.newLines() == ["out"])
+}
+
 @Test func stoppingALongCommandEndsItsProcess() async throws {
     let command = try SystemCommandRunner().start("/bin/sh", ["-c", "echo $$; exec sleep 300"], input: "")
     var pid: pid_t?

@@ -2,7 +2,7 @@ import Foundation
 
 /// The machines to show, from the local config file. An empty one means this Mac only.
 public struct Config: Equatable, Sendable {
-    /// A Windows PC that `ssh` can reach.
+    /// A machine to read over `ssh`: a Windows PC from the file, or a detected machine that a widget shows.
     struct Remote: Equatable, Sendable {
         /// What the card and the picker show.
         var name: String
@@ -10,6 +10,8 @@ public struct Config: Equatable, Sendable {
         var ssh: String
         /// Text in the name or command line of its Hermes process. Nil when it runs no Hermes.
         var hermes: String?
+        /// From Tailscale and not from the file.
+        var detected = false
     }
 
     /// What is wrong with the file, in words for the widget.
@@ -22,6 +24,8 @@ public struct Config: Equatable, Sendable {
     var remotes: [Remote] = []
     /// The executable names that count as an agent, on every machine. Claude Code and Codex by default.
     var agentNames: Set = ["claude", "codex"]
+    /// Whether the picker also lists the computers that Tailscale knows.
+    var detect = true
 
     public init() {}
 
@@ -58,6 +62,7 @@ public struct Config: Equatable, Sendable {
             }
             agentNames = Set(agents)
         }
+        detect = file.detect ?? true
         for (index, entry) in (file.machines ?? []).enumerated() {
             let place = "machine \(index + 1)"
             // `ssh` would take a leading dash as an option.
@@ -79,7 +84,7 @@ public struct Config: Equatable, Sendable {
         func unknown(_ object: Any?, _ known: Set<String>, _ place: String) -> String? {
             (object as? [String: Any])?.keys.filter { !known.contains($0) }.min().map { "\"\($0)\"\(place)" }
         }
-        if let field = unknown(file, ["thisMac", "machines", "agents"], "") { return field }
+        if let field = unknown(file, ["thisMac", "machines", "agents", "detect"], "") { return field }
         if let field = unknown(file["thisMac"], ["name", "hermes"], " in thisMac") { return field }
         for (index, machine) in (file["machines"] as? [Any] ?? []).enumerated() {
             if let field = unknown(machine, ["name", "ssh", "hermes"], " in machine \(index + 1)") { return field }
@@ -113,6 +118,7 @@ public struct Config: Equatable, Sendable {
         var thisMac: Mac?
         var machines: [Entry]?
         var agents: [String]?
+        var detect: Bool?
     }
 }
 
@@ -124,7 +130,7 @@ extension Config.Problem {
         case .valueNotFound(_, let context):
             text = "\(Self.field(context.codingPath)) is empty."
         case .typeMismatch(let type, let context):
-            let wanted = type == String.self ? "text" : type is any Collection.Type && type != [String: Any].self ? "a list" : "an object"
+            let wanted = type == String.self ? "text" : type == Bool.self ? "true or false" : type is any Collection.Type && type != [String: Any].self ? "a list" : "an object"
             text = "\(Self.field(context.codingPath)) must be \(wanted)."
         case .dataCorrupted(let context):
             // Foundation names the place, as in "Unexpected character around line 4, column 5."

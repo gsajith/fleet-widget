@@ -12,6 +12,8 @@ public protocol CommandRunner: Sendable {
 public protocol RunningCommand: Sendable {
     /// The whole lines printed since the last call.
     func newLines() -> [String]
+    /// The end of what it printed on standard error. For matching only: a remote machine can write there too.
+    var errors: String { get }
     var ended: Bool { get }
     func stop()
 }
@@ -26,23 +28,29 @@ public protocol CollectorClock: Sendable {
 public struct Collector: Sendable {
     /// Seconds between two samples.
     public static let sampleInterval: TimeInterval = 5
+    /// Seconds between two looks at the tailnet.
+    static let detectInterval: TimeInterval = 60
 
     private let runner: any CommandRunner
     private let clock: any CollectorClock
     private let config: Config
     private let problem: Config.Problem?
     private let pictures: MachinePictures?
+    private let picks: @Sendable () -> Set<String>
 
     /// `problem` is what is wrong with the config file. Without `pictures` no machine has its own.
+    /// `picks` gives the names that placed widgets have picked. A detected machine is contacted only while it is one.
     public init(
         runner: any CommandRunner, clock: any CollectorClock, config: Config = Config(),
-        problem: Config.Problem? = nil, pictures: MachinePictures? = nil
+        problem: Config.Problem? = nil, pictures: MachinePictures? = nil,
+        picks: @escaping @Sendable () -> Set<String> = { [] }
     ) {
         self.runner = runner
         self.clock = clock
         self.config = config
         self.problem = problem
         self.pictures = pictures
+        self.picks = picks
     }
 
     /// Hands over each new snapshot. The lines of the last hour and the times a PC was last seen go on
@@ -74,6 +82,11 @@ public struct Collector: Sendable {
         }
         var pictures = pictures
         var last = earlier
+        // The picker lists what Tailscale says now. A picked machine stays while Tailscale is off, also from the last
+        // run. A saved name goes through the same check as a new one.
+        var detected: [Detected]?
+        var known = (earlier?.detected ?? []).compactMap { Detected(name: $0.name, system: $0.system) }
+        var detectAt = Date.distantPast
         repeat {
             let started = clock.now
             var mac = await ThisMac(runner: runner, agentNames: config.agentNames, hermes: config.hermes).sample()
@@ -85,6 +98,27 @@ public struct Collector: Sendable {
                 broken.problem = problem
                 deliver(broken)
             } else {
+                if config.detect, takenAt >= detectAt || detectAt > takenAt + Self.detectInterval {
+                    detected = await Tailnet.computers(runner: runner)
+                    known = detected ?? known
+                    detectAt = takenAt + Self.detectInterval
+                }
+                // The config wins, and a name is used once.
+                let isFree = { (one: Detected) in
+                    config.detect && one.name.lowercased() != mac.name.lowercased() && !config.remotes.contains(where: one.isNamed)
+                }
+                let picks = picks()
+                let picked = known.filter { isFree($0) && picks.contains($0.name) }.map(\.name)
+                for index in remotes.indices.reversed() where remotes[index].remote.detected && !picked.contains(remotes[index].remote.name) {
+                    remotes[index].stop()
+                    remotes.remove(at: index)
+                }
+                for name in picked where !remotes.contains(where: { $0.remote.name == name }) {
+                    remotes.append(
+                        RemotePC(
+                            Config.Remote(name: name, ssh: name, detected: true), agentNames: config.agentNames, runner: runner,
+                            saved: last?.machines.dropFirst().first { $0.name == name }))
+                }
                 var machines = [mac]
                 for index in remotes.indices { machines.append(remotes[index].sample(at: takenAt)) }
                 for (index, machine) in machines.enumerated() {
@@ -101,7 +135,7 @@ public struct Collector: Sendable {
                 }
                 let copies = await pictures?.update(for: machines.map(\.name)) ?? [:]
                 for index in machines.indices { machines[index].picture = copies[machines[index].name] }
-                let snapshot = Snapshot(takenAt: takenAt, machines: machines)
+                let snapshot = Snapshot(takenAt: takenAt, machines: machines, detected: detected?.filter(isFree))
                 last = snapshot
                 deliver(snapshot)
             }

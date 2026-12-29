@@ -7,11 +7,15 @@ public struct Snapshot: Codable, Equatable, Sendable {
     public var machines: [Machine]
     /// What is wrong with the config file. Every widget shows it until the file is fixed.
     public var problem: String?
+    /// The computers that Tailscale knows and the config does not name, whether a widget shows them or not.
+    /// Nil without Tailscale.
+    public var detected: [Detected]?
 
-    public init(takenAt: Date, machines: [Machine], problem: String? = nil) {
+    public init(takenAt: Date, machines: [Machine], problem: String? = nil, detected: [Detected]? = nil) {
         self.takenAt = takenAt
         self.machines = machines
         self.problem = problem
+        self.detected = detected
     }
 
     /// Nil when there is no readable snapshot at the URL.
@@ -44,6 +48,8 @@ public struct Machine: Codable, Equatable, Sendable {
     public var lastSeen: Date?
     /// The file name of the user's own picture, a small copy in the app group folder. Nil without one.
     public var picture: String?
+    /// What to do before `ssh` can reach a detected machine, in a few words. Nil when nothing is known to be wrong.
+    public var fix: String?
 }
 
 /// Used and installed memory in bytes. The card's percentage and size are made from these two.
@@ -110,10 +116,11 @@ extension Machine {
         .joined(separator: ", ")
     }
 
-    /// When an offline machine last answered. After six days a weekday would be unclear, so it is a date.
+    /// What an offline machine needs, or when it last answered. After six days a weekday would be unclear, so it is a date.
     /// Nil while online.
     public func seen(now: Date = .now) -> String? {
         guard !online else { return nil }
+        if let fix { return fix }
         guard let lastSeen else { return "Not reached yet" }
         let isThisWeek = now.timeIntervalSince(lastSeen) < 6 * 24 * 60 * 60
         return "Last seen \(isThisWeek ? Age.time(lastSeen) : lastSeen.formatted(date: .abbreviated, time: .omitted))"
@@ -171,7 +178,14 @@ public enum Reading: Equatable, Sendable {
             self = .machine(thisMac)
             return
         }
-        self = machines.first { $0.name == name }.map(Reading.machine) ?? .removed(name: name)
+        if let machine = machines.first(where: { $0.name == name }) {
+            self = .machine(machine)
+        } else if snapshot?.detected?.contains(where: { $0.name == name }) == true {
+            // Picked a moment ago. The app connects to it with its next sample.
+            self = .machine(Machine(name: name, kind: .desktop, online: false))
+        } else {
+            self = .removed(name: name)
+        }
     }
 }
 

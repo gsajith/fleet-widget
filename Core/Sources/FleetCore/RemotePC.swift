@@ -103,7 +103,7 @@ struct RemotePC {
         [Console]::Out.WriteLine($line) } catch { [Console]::Out.WriteLine('agents') } }
         """#
 
-    private let remote: Config.Remote
+    let remote: Config.Remote
     private let agentNames: Set<String>
     private let runner: any CommandRunner
     private var connection: (any RunningCommand)?
@@ -115,6 +115,8 @@ struct RemotePC {
     private var agents: Int?
     private var vram: Memory?
     private var lastSeen: Date?
+    /// Why the last connection failed, as what to do about it.
+    private var fix: String?
 
     /// `saved` is this PC in the last snapshot, so "last seen" survives a restart of the app.
     init(_ remote: Config.Remote, agentNames: Set<String>, runner: any CommandRunner, saved: Machine?) {
@@ -136,12 +138,13 @@ struct RemotePC {
             if let memory = lines.compactMap(Self.memory).last {
                 ram = memory
                 lastSeen = now
+                fix = nil
                 heard = now
                 delay = Self.retryDelays.lowerBound
             }
             if connection.ended || !isRecent(heard, at: now) {
-                connection.stop()
-                self.connection = nil
+                if remote.detected { fix = Self.fix(for: connection.errors) }
+                stop()
                 retryAt = now + delay
                 delay = min(delay * 2, Self.retryDelays.upperBound)
             }
@@ -153,7 +156,21 @@ struct RemotePC {
         }
         return Machine(
             name: remote.name, kind: .desktop, online: lastSeen.map { isRecent($0, at: now) } ?? false,
-            ram: ram, vram: vram, agents: agents, lastSeen: lastSeen)
+            ram: ram, vram: vram, agents: agents, lastSeen: lastSeen, fix: fix)
+    }
+
+    /// Ends the connection.
+    mutating func stop() {
+        connection?.stop()
+        connection = nil
+    }
+
+    /// What a person has to do before `ssh` gets in. Nil when it is something else, such as a machine that is off.
+    private static func fix(for errors: String) -> String? {
+        if errors.contains("Host key verification failed") { return "Trust its host key" }
+        if errors.contains("Permission denied (") || errors.contains("Too many authentication failures") { return "Needs an SSH key" }
+        if errors.contains("Connection refused") { return "Turn on SSH server" }
+        return nil
     }
 
     private func isRecent(_ date: Date, at now: Date) -> Bool {
