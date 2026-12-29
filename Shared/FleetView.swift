@@ -7,16 +7,19 @@ import WidgetKit
 struct FleetView: View {
     let reading: Reading
     var age = Age.fresh
+    /// For the screen of a drawn laptop.
+    var wallpaper: Image?
 
     var body: some View {
         switch reading {
-        case .machine(let machine): MachineCard(machine: machine, age: age)
-        case .removed(let name): message(name, "Removed from your machines.")
+        case .machine(let machine): MachineCard(machine: machine, age: age, wallpaper: wallpaper)
+        case .removed(let name): message(name, "Removed from your machines.", stamp: previewStamp)
         case .none: message("No readings yet", "Open Fleet Widget to start.")
         }
     }
 
-    private func message(_ title: String, _ detail: String) -> some View {
+    /// No readings yet gets no stamp: the preview's check wants the made-up machines to have arrived.
+    private func message(_ title: String, _ detail: String, stamp: String? = nil) -> some View {
         VStack(spacing: 4) {
             Text(title).font(.headline).lineLimit(2)
             Text(detail).font(.subheadline).foregroundStyle(.secondary)
@@ -25,8 +28,14 @@ struct FleetView: View {
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { CardGlass() }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(stamped("\(title). \(detail)", stamp))
     }
+}
+
+/// The preview's check reads the stamp here, to tell this build's drawing from an older one.
+private func stamped(_ label: String, _ stamp: String?) -> String {
+    label + (stamp.map { ", preview \($0)" } ?? "")
 }
 
 /// One machine on its own piece of glass: picture, name and running agents, installed sizes, then RAM
@@ -35,16 +44,13 @@ struct FleetView: View {
 struct MachineCard: View {
     let machine: Machine
     var age = Age.fresh
+    var wallpaper: Image?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Image(systemName: machine.kind == .laptop ? "laptopcomputer" : "desktopcomputer")
-                .font(.system(size: 42, weight: .light))
-                .foregroundStyle(strong)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .grey(lost)
+            picture.frame(maxWidth: .infinity, maxHeight: .infinity).grey(lost)
             HStack(spacing: 6) {
                 Text(machine.name).font(.title3).fontWeight(.semibold).tracking(-0.25).minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
@@ -76,7 +82,20 @@ struct MachineCard: View {
         .overlay(alignment: .topLeading) { status.padding(14) }
         .background { CardGlass() }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(machine.sentence(age))
+        .accessibilityLabel(stamped(machine.sentence(age), previewStamp))
+    }
+
+    /// The clear and tinted appearances of macOS draw everything in one color, which would turn the
+    /// drawing into a solid shape. They get the system symbol.
+    @ViewBuilder private var picture: some View {
+        if renderingMode == .fullColor {
+            // Reaches a little into the space above and below.
+            MachineDrawing(kind: machine.kind, wallpaper: wallpaper).padding(.vertical, -3)
+        } else {
+            Image(systemName: machine.kind == .laptop ? "laptopcomputer" : "desktopcomputer")
+                .font(.system(size: 42, weight: .light))
+                .foregroundStyle(strong)
+        }
     }
 
     /// The quiet line under the name: the installed sizes, or how old the numbers are.
@@ -129,10 +148,10 @@ struct MachineCard: View {
 }
 
 extension View {
-    /// What a lost machine still shows, faded as one picture so that nothing shows through. The line
+    /// What a lost machine still shows, without color and faded as one picture so that nothing shows through. The line
     /// that says when it was last seen keeps its color.
     @ViewBuilder fileprivate func grey(_ lost: Bool) -> some View {
-        if lost { compositingGroup().opacity(0.5) } else { self }
+        if lost { compositingGroup().saturation(0).opacity(0.5) } else { self }
     }
 }
 

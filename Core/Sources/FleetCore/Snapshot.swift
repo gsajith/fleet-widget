@@ -156,3 +156,9 @@ extension Snapshot {
         }
     }
 }
+
+/// Writes, then asks for a reload. A write that throws asks for none.
+public func writeThenReload(_ write: () throws -> Void, reload: () -> Void) rethrows {
+    try write()
+    reload()
+}

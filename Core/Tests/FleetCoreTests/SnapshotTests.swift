@@ -62,3 +62,13 @@ import Testing
     machine.ram = nil
     #expect(machine.sizes == nil)
 }
+
+@Test func aFailedWriteAsksForNoReloadAndTheNextGoodOneDoes() throws {
+    var reloads = 0
+    #expect(throws: CocoaError.self) {
+        try writeThenReload { throw CocoaError(.fileWriteNoPermission) } reload: { reloads += 1 }
+    }
+    #expect(reloads == 0)
+    writeThenReload {} reload: { reloads += 1 }
+    #expect(reloads == 1)
+}

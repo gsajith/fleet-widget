@@ -37,10 +37,13 @@ struct Entry: TimelineEntry {
     let date: Date
     let reading: Reading
     var age = Age.fresh
+    /// A small picture of this Mac's wallpaper. Nil on another machine's card.
+    var wallpaper: Data?
 }
 
 struct Provider: AppIntentTimelineProvider {
     var load: @Sendable () -> Snapshot? = savedSnapshot
+    var loadWallpaper: @Sendable () -> Data? = savedWallpaper
 
     /// The system draws this one without its text, so the made-up numbers never show.
     func placeholder(in context: Context) -> Entry { demo }
@@ -61,11 +64,16 @@ struct Provider: AppIntentTimelineProvider {
         let snapshot = load()
         let reading = Reading(of: choice.machine?.id, in: snapshot)
         guard let takenAt = snapshot?.takenAt else { return [Entry(date: now, reading: reading)] }
+        let isThisMac = reading != .none && reading == Reading(of: nil, in: snapshot)
+        let wallpaper = isThisMac ? loadWallpaper() : nil
         let changes = [Age.oldAfter, Age.lostAfter].map(takenAt.addingTimeInterval).filter { $0 > now }
-        return ([now] + changes).map { Entry(date: $0, reading: reading, age: Age(of: takenAt, at: $0)) }
+        return ([now] + changes).map {
+            Entry(date: $0, reading: reading, age: Age(of: takenAt, at: $0), wallpaper: wallpaper)
+        }
     }
 
     private var demo: Entry { Entry(date: .now, reading: Reading(of: nil, in: .demo())) }
 }
 
 @Sendable private func savedSnapshot() -> Snapshot? { Snapshot(contentsOf: SnapshotFile.url) }
+@Sendable private func savedWallpaper() -> Data? { try? Data(contentsOf: WallpaperFile.url) }

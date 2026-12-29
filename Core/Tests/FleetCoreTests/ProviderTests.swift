@@ -12,7 +12,7 @@ private let smaller = Snapshot(takenAt: fleet.takenAt, machines: [fleet.machines
 private func reading(_ name: String?, in snapshot: Snapshot? = fleet) -> Reading {
     let intent = ChooseMachine()
     intent.machine = name.map(MachineChoice.init)
-    return Provider(load: { snapshot }).entries(for: intent)[0].reading
+    return Provider(load: { snapshot }, loadWallpaper: { nil }).entries(for: intent)[0].reading
 }
 
 @Test func eachWidgetShowsTheMachineChosenForIt() {
@@ -22,6 +22,22 @@ private func reading(_ name: String?, in snapshot: Snapshot? = fleet) -> Reading
 
 @Test func aWidgetWithoutAChoiceShowsThisMac() {
     #expect(reading(nil) == .machine(fleet.machines[0]))
+}
+
+/// The wallpaper is this Mac's, so no other machine's card may show it.
+@Test func onlyThisMacsCardGetsTheWallpaper() {
+    let picture = Data("a picture".utf8)
+    func wallpaper(_ name: String?, in snapshot: Snapshot? = fleet, saved: Data? = picture) -> Data? {
+        let intent = ChooseMachine()
+        intent.machine = name.map(MachineChoice.init)
+        return Provider(load: { snapshot }, loadWallpaper: { saved }).entries(for: intent)[0].wallpaper
+    }
+    #expect(wallpaper(nil) == picture)
+    #expect(wallpaper("Studio Laptop") == picture)
+    #expect(wallpaper("Attic PC") == nil)
+    #expect(wallpaper("Attic PC", in: smaller) == nil)
+    #expect(wallpaper(nil, in: nil) == nil)
+    #expect(wallpaper(nil, saved: nil) == nil)
 }
 
 @Test func aRemovedMachineLeavesNoFiguresBehind() {
@@ -44,7 +60,7 @@ private func reading(_ name: String?, in snapshot: Snapshot? = fleet) -> Reading
 /// What a widget draws and when, for a snapshot that was this many seconds old at the reload.
 private func timeline(ageAtReload: TimeInterval) -> [(after: TimeInterval, age: Age)] {
     let reload = fleet.takenAt.addingTimeInterval(ageAtReload)
-    return Provider(load: { fleet }).entries(for: ChooseMachine(), from: reload)
+    return Provider(load: { fleet }, loadWallpaper: { nil }).entries(for: ChooseMachine(), from: reload)
         .map { ($0.date.timeIntervalSince(fleet.takenAt), $0.age) }
 }
 
@@ -60,5 +76,5 @@ private func timeline(ageAtReload: TimeInterval) -> [(after: TimeInterval, age: 
 }
 
 @Test func withoutASnapshotThereIsNothingToAge() {
-    #expect(Provider(load: { nil }).entries(for: ChooseMachine(), from: .now).map(\.reading) == [.none])
+    #expect(Provider(load: { nil }, loadWallpaper: { nil }).entries(for: ChooseMachine(), from: .now).map(\.reading) == [.none])
 }

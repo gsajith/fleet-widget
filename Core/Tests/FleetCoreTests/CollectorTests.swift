@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import FleetCore
@@ -120,33 +121,47 @@ func theCardShowsInstalledMemoryAndThePercentageOfItInUse(
     #expect(mac.agents == 0)
 }
 
-/// Runs the collector for a stretch of fake time and returns, per sample, the seconds since the
-/// start. Each `vm_stat` call takes `readTime` seconds.
-private func samples(over seconds: TimeInterval, readTime: TimeInterval = 0) async
-    -> [TimeInterval]
-{
-    struct SlowRunner: CommandRunner {
-        let clock: FakeClock
-        let readTime: TimeInterval
-        func run(_ executable: String, _ arguments: [String]) async throws -> String {
-            if executable.hasSuffix("vm_stat") { clock.advance(by: readTime) }
-            return try await ScriptedRunner(answers: healthy).run(executable, arguments)
-        }
+/// Answers like a healthy Mac, but each `vm_stat` call takes the next of `readTimes`, in turn.
+private final class SlowRunner: CommandRunner {
+    private let clock: FakeClock
+    private let readTimes: Mutex<[TimeInterval]>
+
+    init(clock: FakeClock, readTimes: [TimeInterval]) {
+        self.clock = clock
+        self.readTimes = Mutex(readTimes)
     }
+
+    func run(_ executable: String, _ arguments: [String]) async throws -> String {
+        if executable.hasSuffix("vm_stat") {
+            let readTime = readTimes.withLock {
+                let next = $0.removeFirst()
+                $0.append(next)
+                return next
+            }
+            clock.advance(by: readTime)
+        }
+        return try await ScriptedRunner(answers: healthy).run(executable, arguments)
+    }
+}
+
+/// Runs the collector for a stretch of fake time and returns, per sample, the seconds since the
+/// start at which it was taken, which is when its read ended.
+private func samples(over seconds: TimeInterval, readTimes: [TimeInterval]) async -> [TimeInterval] {
     let clock = FakeClock(until: seconds)
     var result: [TimeInterval] = []
-    await Collector(runner: SlowRunner(clock: clock, readTime: readTime), clock: clock)
+    await Collector(runner: SlowRunner(clock: clock, readTimes: readTimes), clock: clock)
         .run { result.append($0.takenAt.timeIntervalSince(FakeClock.start)) }
     return result
 }
 
-@Test func samplesEveryFiveSecondsAlsoWhenReadingTakesTime() async {
-    #expect(await samples(over: 20) == [0, 5, 10, 15, 20])
-    #expect(await samples(over: 19, readTime: 2) == [2, 7, 12, 17])
+@Test func samplesEveryFiveSecondsAlsoWhenReadTimesVary() async {
+    // Reads start at 0, 5, 10, 15 and 20 seconds. A quick read after a slow one puts two stamps
+    // less than 5 seconds apart. Quarter seconds keep the dates exact.
+    #expect(await samples(over: 20, readTimes: [1, 0.25]) == [1, 5.25, 11, 15.25, 21])
 }
 
 @Test func deliversOneSnapshotPerSampleForTheAppToReloadOn() async {
-    #expect(await samples(over: 10 * 60 - 1).count == 120)
+    #expect(await samples(over: 10 * 60 - 1, readTimes: [1, 0.25]).count == 120)
 }
 
 @Test func theSavedSnapshotHoldsNoAgentNames() async throws {

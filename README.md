@@ -4,6 +4,10 @@ A small macOS widget that shows how one of your machines is doing: its name, whe
 number of open Claude Code and Codex sessions, its installed RAM and the share in use. Add it once for
 each machine. For now the only machine it can read is the Mac it runs on.
 
+The drawn laptop's screen shows your current wallpaper. The app reads the wallpaper file and keeps a
+copy of at most 480 pixels beside its data, on your Mac only. A wallpaper it cannot read leaves a
+plain gradient. Demo mode always shows the gradient.
+
 The line under each figure is the last hour, a point per minute. It survives a restart of the app.
 Minutes without a reading, such as while the Mac sleeps, leave a gap.
 
@@ -29,6 +33,15 @@ under Settings, Accounts.
 
 `./run.sh demo` shows made-up machines instead. `pkill -x FleetWidget` stops the app.
 
+`./run.sh preview` installs a second app, Fleet Widget Preview, with made-up machines and its own data,
+and leaves the real one alone. `./run.sh preview 25` names the copy and its data after that suffix, and
+without one it takes the number the branch name starts with. The first time, add that widget to the desktop and run the command
+again: it says "ready" once a placed widget of the copy shows the new build. It reads the widget's VoiceOver text, not its pixels, which needs the
+Accessibility permission for your terminal. A widget in Notification Center can only be read while it
+is open. `./run.sh preview --remove` removes the copy and its data.
+`swift scripts/placed.swift --app dev.fleetwidget.preview25` says where the widgets of a copy are placed.
+Demo pictures show layout and text only: glass is judged on a placed widget.
+
 ## Work on it
 
 - `swift test --package-path Core` runs the tests.
@@ -42,8 +55,12 @@ under Settings, Accounts.
 | `Core` | A Swift package with no UI: reads the machine and sets the pace |
 | `App` | The background app: runs the core and saves the snapshot |
 | `Widget` | The widget extension: picks one machine from the snapshot |
-| `Shared` | The view and the snapshot's location, used by both |
+| `Shared` | The view, the drawn machines and the location of the saved files, used by both |
 | `Glass` | A hand-written declaration of the WidgetKit call for the glass background |
 
 The glass background uses a WidgetKit call that Apple does not document, so a macOS update can remove
 it. The widget checks for the call when it starts, and falls back to the plain opaque background.
+
+The laptop and the tower are drawn in code, in `Shared/MachineDrawings.swift`. They were made for this
+repo and copy no photo or found artwork. The drawings are free for any use under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
