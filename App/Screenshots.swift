@@ -17,6 +17,10 @@ private struct StandInGlass: View {
 /// Draws widgets side by side and the panel, all at their real size, without opening anything.
 @MainActor
 func saveScreenshots(to folder: URL) throws {
+    // While the exact GPU shader for a shape compiles in the background, SwiftUI draws with a general one that
+    // rounds colors differently, so the bytes depended on timing. This makes it wait for the exact one. It is a
+    // private setting of RenderBox, the library under SwiftUI, so it has to be set before the first drawing.
+    setenv("RB_UBER_SHADER", "0", 1)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let machines = Snapshot.demo().machines
     let laptop = machines[0], pc = machines[1]
