@@ -67,14 +67,41 @@ connection does, and the connection ends when the app does. A PC that gave no sa
 turns grey and says when it was last seen. The app keeps trying it, and waits at most 60 seconds after
 a failed try.
 
-`./run.sh demo` shows made-up machines instead. `pkill -x FleetWidget` stops the app.
+`./run.sh demo` shows made-up machines instead.
+
+## Open at login and Quit
+
+The gear on the panel's large card holds both. Command-comma opens its menu from the keyboard.
+
+- **Open at login** is turned on the first time the app runs. The checkmark is what macOS reports, so
+  turning it off under Login Items in System Settings turns it off here too. macOS then only lets you
+  turn it on again there, and the entry in the menu takes you to that page.
+- **Quit Fleet Widget** stops the app and its SSH connections, also with Command-Q while the panel is open. The
+  widgets turn grey after two minutes. A click on one starts the app again.
+
+## Remove it
+
+1. Turn off Open at login in the gear's menu, then choose Quit Fleet Widget.
+2. Remove the widgets: right-click each one and choose Remove Widget.
+3. Delete the app, your config and its data. `ABCDE12345` stands for your team identifier.
+
+```sh
+rm -rf ~/Applications/FleetWidget.app
+rm -rf ~/Library/Group\ Containers/ABCDE12345.dev.fleetwidget.shared
+rm -rf ~/Library/Application\ Support/FleetWidget
+rm -rf ~/Library/Containers/dev.fleetwidget.app.widget
+defaults delete dev.fleetwidget.app
+```
+
+## Preview copies
 
 `./run.sh preview` installs a second app, Fleet Widget Preview, with made-up machines and its own data,
 and leaves the real one alone. `./run.sh preview 25` names the copy and its data after that suffix, and
 without one it takes the number the branch name starts with. The first time, add that widget to the desktop and run the command
 again: it says "ready" once a placed widget of the copy shows the new build. It reads the widget's VoiceOver text, not its pixels, which needs the
 Accessibility permission for your terminal. A widget in Notification Center can only be read while it
-is open. `./run.sh preview --remove` removes the copy and its data.
+is open. `./run.sh preview --remove` removes the copy, its data and its login item.
+A copy turns on Open at login only from its gear, or when started with `-firstRun YES`.
 `./run.sh preview --snapshot <file>` shows the machines of a saved snapshot in place of the made-up
 ones, such as a short line or a gap. A snapshot is the `snapshot.json` the app keeps in its group
 container. `--once` saves one time and quits the copy, so the widget can be watched as its numbers get
