@@ -218,6 +218,8 @@ func aDetectedMachineThatSSHCannotEnterSaysWhatToDo(error: String, text: String)
     let machine = try #require(try await run(runner) { _ in ["shed-pc"] }[5]?.machines.last)
     #expect(machine.seen() == text)
     #expect(machine.sentence() == "shed-pc, offline, \(text)")
+    // The widget reads it from the saved file.
+    #expect(try JSONDecoder().decode(Machine.self, from: JSONEncoder().encode(machine)).seen() == text)
 }
 
 @Test func aMachineOfTheConfigKeepsItsOwnWords() async throws {

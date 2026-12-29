@@ -49,6 +49,8 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
     let laptop = machines[0], pc = machines[1]
     var offline = pc
     offline.online = false
+    offline.agents = 2
+    offline.agentNames = ["shed-cam", "Label the photos"]
     // Fixed times, so that the same build draws the same pictures. The future one always counts as this week.
     offline.lastSeen = Date(timeIntervalSince1970: 4_000_000_000)
     // A remote PC without its own GPU memory, whose agents could not be counted.
@@ -63,6 +65,14 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
     neverReached.lastSeen = nil
     var unread = remote
     unread.ram = nil
+    var many = laptop, none = laptop
+    many.agents = 30
+    many.agentNames = (0..<30).map { laptop.agentNames![$0 % 4] }
+    none.agents = 0
+    none.agentNames = []
+    // The app was started while the PC was off.
+    var nameless = offline
+    nameless.agentNames = nil
     var longName = laptop
     longName.name = "Somebody's Extra Long Laptop Name"
     // The user's own picture, as the app keeps it: a file with clear parts.
@@ -107,6 +117,7 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
         for (name, machines) in [
             ("panel", [laptop, pc]), ("panel-pc", [remote, laptop]), ("panel-pc-offline", [remoteOffline, laptop, offline]),
             ("panel-own-picture", [pictured, laptop]),
+            ("panel-many-agents", [many, pc]), ("panel-no-agents", [none, pc]), ("panel-agents-offline", [offline, laptop]), ("panel-names-not-known", [nameless, laptop]),
         ] {
             try save(panel(machines).environment(\.pictures, pictures), as: name, scheme, to: folder)
         }
@@ -124,7 +135,7 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil) throws {
 }
 
 @MainActor private func panel(_ machines: [Machine]) -> some View {
-    PanelCards(machines: machines, layout: PanelLayout(machines: machines.count)) { StandInGlass() }
+    PanelCards(machines: machines, layout: PanelLayout(machines: machines), scrolls: false) { StandInGlass() }
 }
 
 @MainActor private func save(_ view: some View, as name: String, _ scheme: ColorScheme, to folder: URL) throws {

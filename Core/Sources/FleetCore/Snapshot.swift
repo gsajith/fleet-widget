@@ -48,8 +48,20 @@ public struct Machine: Codable, Equatable, Sendable {
     public var lastSeen: Date?
     /// The file name of the user's own picture, a small copy in the app group folder. Nil without one.
     public var picture: String?
+    /// Free on the system's disk, in whole GB as that system counts them: 1000 MB on a Mac, 1024 on Windows.
+    public var diskFreeGB: Int?
+    /// The bytes Windows itself calls in use. `ram` adds what the hardware reserves, almost 1 GB. Nil on a Mac.
+    public var ramInUse: Int?
+    /// Seconds since the system started, at the last sample.
+    public var uptime: Int?
     /// What to do before `ssh` can reach a detected machine, in a few words. Nil when nothing is known to be wrong.
     public var fix: String?
+    /// What the agents are called, one for each in the count. Never saved: `CodingKeys` leaves it out.
+    public var agentNames: [String]?
+
+    private enum CodingKeys: CodingKey {
+        case name, kind, online, ram, vram, agents, lastSeen, picture, diskFreeGB, ramInUse, uptime, fix
+    }
 }
 
 /// Used and installed memory in bytes. The card's percentage and size are made from these two.
@@ -126,6 +138,25 @@ extension Machine {
         return "Last seen \(isThisWeek ? Age.time(lastSeen) : lastSeen.formatted(date: .abbreviated, time: .omitted))"
     }
 
+    /// The figures under the panel's large card. One that could not be read is left out.
+    public var figures: [(label: String, value: String)] {
+        [("RAM used", ramText), ("Disk free", diskText), ("Uptime", uptimeText)].compactMap { label, value in value.map { (label, $0) } }
+    }
+
+    /// Such as "39.7 of 64 GB". The used part is the one the machine's own system shows.
+    public var ramText: String? {
+        ram.map { "\((Double(ramInUse ?? $0.used) / 1_073_741_824).formatted(.number.precision(.fractionLength(1)))) of \($0.installedGB) GB" }
+    }
+
+    public var diskText: String? { diskFreeGB.map { "\($0.formatted()) GB" } }
+
+    /// Such as "6d 4h 12m", down to the minute. A unit of 0 is left out.
+    public var uptimeText: String? {
+        uptime.map {
+            Duration.seconds($0 / 60 * 60).formatted(.units(allowed: [.days, .hours, .minutes], width: .narrow))
+        }
+    }
+
     /// The installed sizes, as the card's quiet line. Nil when no memory could be read.
     public var sizes: String? {
         let parts = [ram.map { "\($0.installedGB) GB" }, vram.map { "\($0.installedGB) GB VRAM" }].compactMap { $0 }
@@ -199,16 +230,17 @@ extension Snapshot {
                 Machine(
                     name: "Studio Laptop", kind: .laptop, online: true,
                     ram: Memory(used: 42_600_000_000, installed: 64 * 1_073_741_824, history: demoHour(endsAt: 0.62)),
-                    agents: 4),
+                    agents: 4, diskFreeGB: 412, uptime: 533_520,
+                    agentNames: ["Fix the login redirect", "recipe-box", "Write release notes for the spring version", "Hermes"]),
                 Machine(
                     name: "Attic PC", kind: .desktop, online: true,
                     ram: Memory(used: 13_100_000_000, installed: 32 * 1_073_741_824, history: demoHour(endsAt: 0.38)),
                     vram: Memory(used: 12_200_000_000, installed: 16 * 1_073_741_824, history: demoHour(endsAt: 0.71)),
-                    agents: 1),
+                    agents: 1, diskFreeGB: 731, uptime: 68_640, agentNames: ["shed-cam"]),
                 Machine(
                     name: "Garage PC", kind: .desktop, online: false,
                     ram: Memory(used: 29_400_000_000, installed: 32 * 1_073_741_824, history: demoHour(endsAt: 0.86)),
-                    lastSeen: Date(timeIntervalSince1970: 1_780_000_000)),
+                    lastSeen: Date(timeIntervalSince1970: 1_780_000_000), diskFreeGB: 96, uptime: 11_220),
             ])
     }
 

@@ -33,6 +33,7 @@ public struct Collector: Sendable {
 
     private let runner: any CommandRunner
     private let clock: any CollectorClock
+    private let files: MacFiles
     private let config: Config
     private let problem: Config.Problem?
     private let pictures: MachinePictures?
@@ -42,11 +43,12 @@ public struct Collector: Sendable {
     /// `picks` gives the names that placed widgets have picked. A detected machine is contacted only while it is one.
     public init(
         runner: any CommandRunner, clock: any CollectorClock, config: Config = Config(),
-        problem: Config.Problem? = nil, pictures: MachinePictures? = nil,
+        problem: Config.Problem? = nil, pictures: MachinePictures? = nil, files: MacFiles = .real,
         picks: @escaping @Sendable () -> Set<String> = { [] }
     ) {
         self.runner = runner
         self.clock = clock
+        self.files = files
         self.config = config
         self.problem = problem
         self.pictures = pictures
@@ -89,7 +91,7 @@ public struct Collector: Sendable {
         var detectAt = Date.distantPast
         repeat {
             let started = clock.now
-            var mac = await ThisMac(runner: runner, agentNames: config.agentNames, hermes: config.hermes).sample()
+            var mac = await ThisMac(runner: runner, files: files, agentNames: config.agentNames, hermes: config.hermes).sample(at: started)
             if let name = config.thisMac { mac.name = name }
             let takenAt = clock.now
             if let problem = problem?.text ?? sharedName(mac.name) {

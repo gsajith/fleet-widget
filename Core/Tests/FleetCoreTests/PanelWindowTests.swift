@@ -105,3 +105,20 @@ func aRightClickOnEveryCardOffersOpenAtLoginAndQuit(card: String) async throws {
     #expect(menu.actions == ["Allow Open at login in System Settings…", "Quit Fleet Widget"])
     #expect(menu.menu.items[0].state == .off)
 }
+
+@MainActor @Test func theLargeCardListsEveryAgentAndTheSquaresNone() async throws {
+    let off = OffScreenPanel()
+    var machines = snapshot().machines
+    for index in 0..<2 {
+        machines[index].agents = 30
+        machines[index].agentNames = (0..<30).map { "\(machines[index].name) agent \($0)" }
+        machines[index].diskFreeGB = 412
+    }
+    off.panel.snapshot = Snapshot(takenAt: Date(timeIntervalSince1970: 0), machines: machines)
+    off.panel.open(machine: "Shed PC")
+    try #require(await off.reaches { off.window.isVisible && isLarge("Shed PC", on: off) })
+    let labels = off.elements.map(\.label)
+    #expect(labels.contains { $0.contains("Disk free") && $0.contains("412 GB") })
+    #expect(labels.count { $0.hasPrefix("Shed PC agent") } == 30)
+    #expect(labels.count { $0.hasPrefix("Attic Laptop agent") } == 0)
+}
