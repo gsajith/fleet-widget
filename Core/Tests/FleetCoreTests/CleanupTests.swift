@@ -287,3 +287,24 @@ private let realGroup = "FAKETEAM00.dev.fleetwidget.shared"
     #expect(removed.status == 0, "\(removed.said)")
     #expect(!mac.has(container))
 }
+
+@Test func dataThatWillNotGoIsStillKnownTheNextTime() throws {
+    let mac = try Mac()
+    let locked = mac.home + "/Library/Group Containers/" + realGroup + ".live9/locked"
+    defer {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked)
+        try? FileManager.default.removeItem(atPath: mac.top)
+    }
+    // Only the built app names this copy.
+    let built = mac.tree + "/build/live/FleetWidget.app"
+    try mac.app(built, id: "dev.fleetwidget.live9", group: realGroup + ".live9")
+    try mac.write(locked + "/file", "")
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked)
+
+    for _ in 1...2 {
+        let removed = try mac.cleanUp("--remove")
+        #expect(removed.status == 1, "\(removed.said)")
+        #expect(removed.said.contains("data: "))
+        #expect(mac.has(built))
+    }
+}

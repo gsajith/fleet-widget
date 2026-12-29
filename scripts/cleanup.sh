@@ -197,7 +197,8 @@ found=$(sort -u <<< "$found")
 
 if [ "${1:-}" = --remove ]; then
   # Processes first, then registrations, then files.
-  # Built apps go last: the copies were known by them.
+  # Built apps go last, and stay while data is left: some copies are known only by them.
+  data_left=
   for wanted in process registered stale installed data bundle; do
     while IFS=$tab read -r kind value; do
       [ "$kind" = "$wanted" ] || continue
@@ -213,8 +214,12 @@ if [ "${1:-}" = --remove ]; then
           "$lsregister" -u "$value" > /dev/null 2>&1 || true
           rm -rf "$value"
           ;;
-        data) real_path "$value" || rm -rf "$value" 2> /dev/null || true ;;
+        data)
+          real_path "$value" || rm -rf "$value" 2> /dev/null || true
+          ! holds_data "$value" || data_left=yes
+          ;;
         bundle)
+          [ -z "$data_left" ] || continue
           "$lsregister" -u "$value" > /dev/null 2>&1 || true
           rm -rf "$value"
           ;;
@@ -224,11 +229,7 @@ if [ "${1:-}" = --remove ]; then
   done
   before=$found
   found=$(scan) || { echo "Cannot read what is registered with macOS." >&2; exit 2; }
-  # What was refused may be gone from the second look, such as with its registration. So may data
-  # that would not go, with the built app that named it.
-  while IFS=$tab read -r kind value; do
-    [ "$kind" != data ] || ! holds_data "$value" || found+=$'\n'"data$tab$value"
-  done <<< "$before"
+  # What was refused may be gone from the second look, such as with its registration.
   found=$(sort -u <<< "$found"$'\n'"$(grep "^refused$tab" <<< "$before" || true)")
 fi
 
