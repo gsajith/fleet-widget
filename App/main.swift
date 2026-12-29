@@ -10,6 +10,8 @@ import WidgetKit
 //   -firstRun YES          turn on Open at login in a preview copy too, as the real app's first run does
 //   -removeLoginItem YES   turn off Open at login, then quit
 //   -screenshots <folder>  draw demo widgets to PNG files, then quit
+//   -snapshot <file>       in demo, preview and screenshots: show this saved snapshot
+//   -once YES              in demo and preview: save one time, then quit
 // The preview copy always shows the made-up machines, however it is started.
 
 let log = Logger(subsystem: "dev.fleetwidget.app", category: "app")
@@ -48,9 +50,19 @@ app.delegate = appDelegate
 let activity = ProcessInfo.processInfo.beginActivity(
     options: .userInitiatedAllowingIdleSystemSleep, reason: "Reading the machines")
 
+/// The saved snapshot to show in place of real or demo machines.
+var givenSnapshot: Snapshot?
+if let path = UserDefaults.standard.string(forKey: "snapshot") {
+    givenSnapshot = Snapshot(contentsOf: URL(filePath: path))
+    if givenSnapshot == nil {
+        log.error("Could not read the snapshot file")
+        exit(1)
+    }
+}
+
 if let folder = UserDefaults.standard.string(forKey: "screenshots") {
     do {
-        try saveScreenshots(to: URL(filePath: folder))
+        try saveScreenshots(to: URL(filePath: folder), of: givenSnapshot)
         exit(0)
     } catch {
         log.error("Could not save the screenshots: \(error)")
@@ -85,9 +97,13 @@ do {
 
 if UserDefaults.standard.bool(forKey: "demo") || previewStamp != nil {
     // Demo mode shows nothing of the real Mac.
-    // Saved again and again, as real readings are, or the widget would turn grey.
+    let once = UserDefaults.standard.bool(forKey: "once")
     Task {
-        repeat { save(.demo()) } while (try? await SystemClock().sleep(for: Collector.sampleInterval)) != nil
+        await saveAsNew(givenSnapshot ?? .demo(), once: once, clock: SystemClock(), save: save)
+        guard once else { return }
+        // Time for the reload request to reach the system.
+        try? await Task.sleep(for: .seconds(2))
+        exit(0)
     }
 } else {
     var config = Config()
