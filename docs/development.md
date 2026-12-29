@@ -21,7 +21,8 @@ Demo pictures show layout and text only: glass is judged on a placed widget.
 ## Work on it
 
 - `swift test --package-path Core` runs the tests. Those that run the PC's script need PowerShell 7, as
-  `pwsh` on the `PATH` or in `build/pwsh`, and are skipped without it.
+  `pwsh` on the `PATH` or in `build/pwsh`: `brew install powershell`. Without it they are skipped, and
+  the last line of the output says so.
   `OffScreenPanel.swift` there draws the real panel beside your screens, without taking the keyboard, and
   `--filter PanelWindowTests` runs only its tests.
 - `~/Applications/FleetWidget.app/Contents/MacOS/FleetWidget -screenshots <folder>` draws demo

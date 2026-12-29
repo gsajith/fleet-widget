@@ -143,10 +143,13 @@ The app reads Windows PCs over SSH. There is no reader for a Linux machine or an
 > key and no password. That login normally has to be an administrator, because Windows refuses these readings
 > to a standard account over SSH. To count agents in WSL, use the account that runs them."
 
+The default shell of the PC's SSH server must be cmd, as Windows sets it, or PowerShell. Bash, such as Git Bash, is not supported.
+
 Setting up the SSH server, the key and the alias is theirs to do or to ask you for. Then check the alias:
 
 ```sh
-ssh -o BatchMode=yes -o StrictHostKeyChecking=yes attic-pc 'powershell -NoProfile -NonInteractive -Command "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory"'
+echo '$env:PSModulePath = "$PSHOME/Modules"; (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory' |
+  ssh -o BatchMode=yes -o StrictHostKeyChecking=yes attic-pc 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command -'
 ```
 
 Works when it prints one number and asks nothing. Otherwise the message says what is missing:
@@ -210,7 +213,8 @@ To remove everything, follow "Remove it" in the [README](README.md#remove-it).
 - `./run.sh demo` replaces the running app's numbers with made-up machines. `./run.sh` brings the real ones back.
 - `./run.sh preview` installs a second app with made-up machines beside the real one. Once its widget is on the
   desktop, a second run checks that it drew. `./run.sh preview --remove` removes it.
-- `swift test --package-path Core` runs the tests. Works when the last line says that the test run passed.
+- `swift test --package-path Core` runs the tests. Works when a line near the end says that the test
+  run passed. A last line with "SKIPPED" means that the tests of the PC's script need PowerShell 7.
 
 Only the check scripts need the Accessibility permission: `./run.sh preview` with a placed widget, and
 `swift scripts/placed.swift desktop`. They say so when it is missing:
