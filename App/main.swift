@@ -11,6 +11,26 @@ import WidgetKit
 let log = Logger(subsystem: "dev.fleetwidget.app", category: "app")
 let app = NSApplication.shared
 
+var wallpaperCopy = WallpaperCopy(at: WallpaperFile.url)
+
+/// The wallpaper of the Mac's own display, or of the main one while the lid is closed.
+@MainActor func currentWallpaper() -> URL? {
+    let screen = NSScreen.screens.first { screen in
+        let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        return id.map { CGDisplayIsBuiltin($0) != 0 } ?? false
+    }
+    return (screen ?? NSScreen.main).flatMap(NSWorkspace.shared.desktopImageURL)
+}
+
+/// Saves the picture for the drawn laptop's screen. When that fails the card still gets its numbers.
+@MainActor func save(wallpaper: URL?) {
+    do {
+        try wallpaperCopy.follow(wallpaper)
+    } catch {
+        log.error("Could not save the wallpaper: \(error)")
+    }
+}
+
 /// Saves the snapshot, then asks the widget to reload. A failed save asks for nothing, and the
 /// next sample tries again.
 func save(_ snapshot: Snapshot) {
@@ -36,11 +56,16 @@ if let folder = UserDefaults.standard.string(forKey: "screenshots") {
         exit(1)
     }
 } else if UserDefaults.standard.bool(forKey: "demo") {
+    // Demo mode shows nothing of the real Mac.
+    save(wallpaper: nil)
     save(.demo())
 } else {
     Task {
         await Collector(runner: SystemCommandRunner(), clock: SystemClock())
-            .run { save($0) }
+            .run {
+                save(wallpaper: currentWallpaper())
+                save($0)
+            }
     }
 }
 app.run()

@@ -1,4 +1,5 @@
 import FleetCore
+import Foundation
 import Testing
 
 // The provider and the picker are part of the widget extension, which no test can load. FromTheApp
@@ -11,7 +12,7 @@ private let smaller = Snapshot(takenAt: fleet.takenAt, machines: [fleet.machines
 private func reading(_ name: String?, in snapshot: Snapshot? = fleet) -> Reading {
     let intent = ChooseMachine()
     intent.machine = name.map(MachineChoice.init)
-    return Provider(load: { snapshot }).entry(for: intent).reading
+    return Provider(load: { snapshot }, loadWallpaper: { nil }).entry(for: intent).reading
 }
 
 @Test func eachWidgetShowsTheMachineChosenForIt() {
@@ -21,6 +22,22 @@ private func reading(_ name: String?, in snapshot: Snapshot? = fleet) -> Reading
 
 @Test func aWidgetWithoutAChoiceShowsThisMac() {
     #expect(reading(nil) == .machine(fleet.machines[0]))
+}
+
+/// The wallpaper is this Mac's, so no other machine's card may show it.
+@Test func onlyThisMacsCardGetsTheWallpaper() {
+    let picture = Data("a picture".utf8)
+    func wallpaper(_ name: String?, in snapshot: Snapshot? = fleet, saved: Data? = picture) -> Data? {
+        let intent = ChooseMachine()
+        intent.machine = name.map(MachineChoice.init)
+        return Provider(load: { snapshot }, loadWallpaper: { saved }).entry(for: intent).wallpaper
+    }
+    #expect(wallpaper(nil) == picture)
+    #expect(wallpaper("Studio Laptop") == picture)
+    #expect(wallpaper("Attic PC") == nil)
+    #expect(wallpaper("Attic PC", in: smaller) == nil)
+    #expect(wallpaper(nil, in: nil) == nil)
+    #expect(wallpaper(nil, saved: nil) == nil)
 }
 
 @Test func aRemovedMachineLeavesNoFiguresBehind() {

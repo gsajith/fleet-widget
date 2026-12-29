@@ -36,10 +36,13 @@ struct MachineQuery: EntityQuery {
 struct Entry: TimelineEntry {
     let date: Date
     let reading: Reading
+    /// A small picture of this Mac's wallpaper. Nil on another machine's card.
+    var wallpaper: Data?
 }
 
 struct Provider: AppIntentTimelineProvider {
     var load: @Sendable () -> Snapshot? = savedSnapshot
+    var loadWallpaper: @Sendable () -> Data? = savedWallpaper
 
     /// The system draws this one without its text, so the made-up numbers never show.
     func placeholder(in context: Context) -> Entry { demo }
@@ -55,10 +58,14 @@ struct Provider: AppIntentTimelineProvider {
     }
 
     func entry(for choice: ChooseMachine) -> Entry {
-        Entry(date: .now, reading: Reading(of: choice.machine?.id, in: load()))
+        let snapshot = load()
+        let reading = Reading(of: choice.machine?.id, in: snapshot)
+        let isThisMac = reading != .none && reading == Reading(of: nil, in: snapshot)
+        return Entry(date: .now, reading: reading, wallpaper: isThisMac ? loadWallpaper() : nil)
     }
 
     private var demo: Entry { Entry(date: .now, reading: Reading(of: nil, in: .demo())) }
 }
 
 @Sendable private func savedSnapshot() -> Snapshot? { Snapshot(contentsOf: SnapshotFile.url) }
+@Sendable private func savedWallpaper() -> Data? { try? Data(contentsOf: WallpaperFile.url) }
