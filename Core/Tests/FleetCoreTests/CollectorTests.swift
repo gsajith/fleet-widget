@@ -76,3 +76,55 @@ private func firstSnapshot(_ answers: [String: String]) async throws -> Snapshot
     answers["ps"] = "10 11 zsh\n11 10 zsh\n12 11 claude\n"
     #expect(try await firstSnapshot(answers).machines[0].agents == 1)
 }
+
+@Test func garbledOutputLeavesTheFiguresOutInsteadOfInventingThem() async throws {
+    var answers = healthy
+    answers["scutil"] = "\n"
+    answers["vm_stat"] = "Pages free: lots"
+    answers["ps"] = "ps: something went wrong\n"
+    let mac = try await firstSnapshot(answers).machines[0]
+    #expect(mac.name == "This Mac")
+    #expect(mac.ram == nil)
+    #expect(mac.agents == nil)
+}
+
+@Test func aFailingCommandCostsOnlyItsOwnFigure() async throws {
+    var answers = healthy
+    answers["vm_stat"] = nil
+    let mac = try await firstSnapshot(answers).machines[0]
+    #expect(mac.ram == nil)
+    #expect(mac.name == "Studio Laptop")
+    #expect(mac.agents == 0)
+}
+
+/// Runs the collector for a stretch of fake time and returns, per sample, the seconds since the
+/// start and whether it asked for a widget reload. Each `vm_stat` call takes `readTime` seconds.
+private func samples(over seconds: TimeInterval, readTime: TimeInterval = 0) async
+    -> [(second: TimeInterval, reload: Bool)]
+{
+    struct SlowRunner: CommandRunner {
+        let clock: FakeClock
+        let readTime: TimeInterval
+        func run(_ executable: String, _ arguments: [String]) async throws -> String {
+            if executable.hasSuffix("vm_stat") { clock.advance(by: readTime) }
+            return try await ScriptedRunner(answers: healthy).run(executable, arguments)
+        }
+    }
+    let clock = FakeClock(until: seconds)
+    var result: [(TimeInterval, Bool)] = []
+    await Collector(runner: SlowRunner(clock: clock, readTime: readTime), clock: clock)
+        .run { snapshot, reload in
+            result.append((snapshot.takenAt.timeIntervalSince(FakeClock.start), reload))
+        }
+    return result
+}
+
+@Test func samplesEveryFiveSecondsAlsoWhenReadingTakesTime() async {
+    #expect(await samples(over: 20).map(\.second) == [0, 5, 10, 15, 20])
+    #expect(await samples(over: 19, readTime: 2).map(\.second) == [2, 7, 12, 17])
+}
+
+@Test func asksForAWidgetReloadAtTheStartAndThenEveryThirtyMinutes() async {
+    let reloads = await samples(over: 2 * 60 * 60).filter(\.reload).map(\.second)
+    #expect(reloads == [0, 1800, 3600, 5400, 7200])
+}

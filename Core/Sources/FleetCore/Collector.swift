@@ -13,6 +13,11 @@ public protocol CollectorClock: Sendable {
 
 /// Samples the machines on a fixed pace.
 public struct Collector: Sendable {
+    /// Seconds between two samples.
+    public static let sampleInterval: TimeInterval = 5
+    /// Seconds between two requests to reload the widget. macOS allows about 40 to 70 a day.
+    public static let widgetReloadInterval: TimeInterval = 30 * 60
+
     private let runner: any CommandRunner
     private let clock: any CollectorClock
 
@@ -22,11 +27,26 @@ public struct Collector: Sendable {
     }
 
     /// Hands over each new snapshot, and whether to ask for a widget reload with it.
+    /// Runs until its task is cancelled.
     public func run(
         isolation: isolated (any Actor)? = #isolation,
         _ deliver: (Snapshot, _ reloadWidget: Bool) -> Void
     ) async {
-        let machine = await ThisMac(runner: runner).sample()
-        deliver(Snapshot(takenAt: clock.now, machines: [machine]), true)
+        var lastReload: Date?
+        repeat {
+            let started = clock.now
+            let machine = await ThisMac(runner: runner).sample()
+            let snapshot = Snapshot(takenAt: clock.now, machines: [machine])
+            let reload = lastReload.map {
+                snapshot.takenAt.timeIntervalSince($0) >= Self.widgetReloadInterval
+            } ?? true
+            if reload { lastReload = snapshot.takenAt }
+            deliver(snapshot, reload)
+
+            // The time spent reading comes off the wait. The upper bound covers a clock set back.
+            let spent = clock.now.timeIntervalSince(started)
+            let wait = min(max(Self.sampleInterval - spent, 0), Self.sampleInterval)
+            do { try await clock.sleep(for: wait) } catch { return }
+        } while !Task.isCancelled
     }
 }
