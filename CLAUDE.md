@@ -1,3 +1,7 @@
+## Setup
+
+To build, install, configure or repair the widget on someone's Mac, such as "build this for me", follow `AGENTS.md`.
+
 ## Agent skills
 
 ### Issue tracker
