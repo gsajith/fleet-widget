@@ -147,7 +147,7 @@ func theLinuxProbePrintsItsLines(shell: String) async throws {
     let lines = try probe(.linux, shell: shell, files: linux(), links: ["proc/20/cwd": "/home/me/recipe box", "proc/30/cwd": "/home/me/shed-cam"])
     #expect(lines == [
         "kind desktop", "ram 4096000 16384000 0", "vram", "disk 412316860416", "up 93784",
-        "names 0 20 cmVjaXBlIGJveA==,0 30 c2hlZC1jYW0=", "agents 1 0 systemd/20 1 claude/21 20 sh/22 21 codex/30 1 codex",
+        "names 0 20 - cmVjaXBlIGJveA==,0 30 - c2hlZC1jYW0=", "agents 1 0 systemd/20 1 claude/21 20 sh/22 21 codex/30 1 codex",
     ])
     let machine = try await machine(lines, .linux)
     // What `free` calls used.
@@ -208,6 +208,30 @@ func eachAgentOnAMacIsNamedByItsRecordAndElseItsFolder(shell: String) async thro
     #expect(!lines.joined().contains("Claude.app"))
 }
 
+/// By the machine's own clock, which is years behind here. The records and `ps` hold what that machine wrote.
+@Test(arguments: shells, [RemoteSystem.macOS, .linux])
+func theTimeOnATaskIsReadByTheClockOfItsMachine(shell: String, system: RemoteSystem) async throws {
+    let list = """
+        #!/bin/sh
+        case "$*" in
+        *comm=*) printf '%s\\n' '\(owned((["1 0 S init"] + (20...29).map { "\($0) 1 S claude" }).joined(separator: "\n")))';;
+        *etime=*21) echo '      07:08';; *etime=*22) echo '02:46:40';; *etime=*23) echo ' 1-22:12:09';; *etime=*24) echo 'made up';; *etime=*2[0-9]) echo '   59:59';;
+        esac
+        """
+    let records = [
+        20: #"{"startedAt":1000000000000,"nameSince":1000009000500,"name":"a","list":[1],"nested":{"nameSince":5}}"#,
+        25: #"{"name":"b","startedAt" : 1000004960000 }"#, 26: #"{"nameSince":"1000004960000","startedAt":1000004960000}"#,
+        27: #"{"nameSince":1000004960000"#, 28: #"{"nameSince":null,"startedAt":-5,"name":"c"}"#, 29: #"{"nameSince":1000099999000}"#,
+    ]
+    var files = ["bin/ps": list, "bin/date": "#!/bin/sh\necho 1000010000"]
+    if system == .linux { files = linux(files, ps: list) } else { files["bin/lsof"] = "#!/bin/sh" }
+    for (pid, record) in records { files[".claude/sessions/\(pid).json"] = record }
+    let result = try await machine(try probe(system, shell: shell, files: files), system)
+    // The name's start, then four without a record: minutes, hours, days and no reading.
+    #expect(result.agentList?.map(\.timeText) == ["16m", "7m", "2.7h", "46.2h", nil, "1.4h", "1.4h", "59m", "59m", nil])
+    #expect(result.agentNames?.first == "a" && result.agentNames?[5] == "b")
+}
+
 /// Its folder comes from `lsof`, which this runs for real.
 @Test func theFolderOfARealProcessIsFound() async throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: "bird feeder ö \(UUID().uuidString)")
@@ -221,6 +245,8 @@ func eachAgentOnAMacIsNamedByItsRecordAndElseItsFolder(shell: String) async thro
     defer { process.terminate() }
     let list = ps("1 0 Ss /sbin/launchd\n\(process.processIdentifier) 1 S claude")
     #expect(try await machine(try probe(.macOS, files: ["bin/ps": list]), .macOS).agentNames == [folder.lastPathComponent])
+    let real = ps("1 0 Ss /sbin/launchd\n\(process.processIdentifier) 1 S claude").replacing("*) printf '%s\\n' \"\"", with: "*) /bin/ps \"$@\"")
+    #expect(try await machine(try probe(.macOS, files: ["bin/ps": real]), .macOS).agentList?.map(\.timeText) == ["0m"])
 }
 
 @Test func hermesIsFoundByItsCommandLineAndTheProbeIsNot() async throws {
@@ -240,12 +266,12 @@ func eachAgentOnAMacIsNamedByItsRecordAndElseItsFolder(shell: String) async thro
     let links = ["proc/20/cwd": "/home/me/shed-cam", "proc/21/cwd": "/home/other/not-this"]
     let list = "#!/bin/sh\nprintf '%s\\n' '\(owned("1 0 S init\n20 1 S claude"))' '\(owned("21 1 S claude", by: getuid() + 1))'"
     let lines = try probe(.linux, files: linux(ps: list), links: links)
-    #expect(lines.suffix(2) == ["names 0 20 c2hlZC1jYW0=", "agents 1 0 init/20 1 claude/21 1 claude"])
+    #expect(lines.suffix(2) == ["names 0 20 - c2hlZC1jYW0=", "agents 1 0 init/20 1 claude/21 1 claude"])
     // Each look at this clock is 6 seconds later than the last one.
     let clock = "#!/bin/sh\necho x >> \"$HOME/looks\"\necho $(($(wc -l < \"$HOME/looks\") * 6))"
     let three = ["proc/20/cwd": "/a/one", "proc/21/cwd": "/a/two", "proc/22/cwd": "/a/three"]
     let late = try probe(.linux, files: linux(["bin/date": clock], ps: ps("1 0 S init\n20 1 S claude\n21 1 S claude\n22 1 S claude")), links: three)
-    #expect(late.suffix(2) == ["names 0 20 b25l", "agents 1 0 init/20 1 claude/21 1 claude/22 1 claude"])
+    #expect(late.suffix(2) == ["names 0 20 - b25l", "agents 1 0 init/20 1 claude/21 1 claude/22 1 claude"])
 }
 
 /// The colon marks only what the probe itself found.

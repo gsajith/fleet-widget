@@ -56,13 +56,44 @@ public struct Machine: Codable, Equatable, Sendable {
     public var uptime: Int?
     /// What to do before `ssh` can reach a detected machine, in a few words. Nil when nothing is known to be wrong.
     public var fix: String?
-    /// What the agents are called, one for each in the count. Never saved: `CodingKeys` leaves it out.
-    public var agentNames: [String]?
+    /// The agents by name, one for each in the count. Never saved: `CodingKeys` leaves it out.
+    public var agentList: [Agent]?
     /// What the config file has wrong about this machine. Its widget shows it, and the others go on.
     public var problem: String?
 
     private enum CodingKeys: CodingKey {
         case name, kind, online, ram, vram, agents, lastSeen, picture, diskFreeGB, ramInUse, uptime, fix, problem
+    }
+}
+
+/// A row of the panel's list of agents.
+public struct Agent: Equatable, Sendable {
+    public var name: String
+    /// How long it has been on its task, by the clock of its own machine. Nil when that could not be read.
+    public var seconds: Int?
+
+    /// A start in the future is no reading. Up to a minute of it counts as now, for a clock that was just corrected.
+    public init(name: String, seconds: Int? = nil) {
+        self.name = name
+        self.seconds = seconds.flatMap { $0 < -60 ? nil : max($0, 0) }
+    }
+
+    /// Such as "42m", and from an hour on "1.4h". Rounded down, so "1.0h" starts at 60 minutes.
+    public var timeText: String? { time.map { $0.hours.map { "\($0)h" } ?? "\($0.minutes)m" } }
+
+    /// The same for VoiceOver, such as "42 minutes".
+    public var spokenTime: String? {
+        time.map { $0.hours.map { "\($0) hours" } ?? ($0.minutes == 1 ? "1 minute" : "\($0.minutes) minutes") }
+    }
+
+    /// The hours are nil under 60 minutes.
+    private var time: (minutes: Int, hours: String?)? {
+        seconds.map { seconds in
+            let minutes = seconds / 60
+            // Six minutes are a tenth of an hour.
+            let hours = (Double(minutes / 6) / 10).formatted(.number.precision(.fractionLength(1)).grouping(.never))
+            return (minutes, minutes < 60 ? nil : hours)
+        }
     }
 }
 
@@ -234,12 +265,15 @@ extension Snapshot {
                     name: "Studio Laptop", kind: .laptop, online: true,
                     ram: Memory(used: 42_600_000_000, installed: 64 * 1_073_741_824, history: demoHour(endsAt: 0.62)),
                     agents: 4, diskFreeGB: 412, uptime: 533_520,
-                    agentNames: ["Fix the login redirect", "recipe-box", "Write release notes for the spring version", "Hermes"]),
+                    agentList: [
+                        Agent(name: "Fix the login redirect", seconds: 42 * 60), Agent(name: "recipe-box", seconds: 7 * 60),
+                        Agent(name: "Write release notes for the spring version", seconds: 84 * 60), Agent(name: "Hermes"),
+                    ]),
                 Machine(
                     name: "Attic PC", kind: .desktop, online: true,
                     ram: Memory(used: 13_100_000_000, installed: 32 * 1_073_741_824, history: demoHour(endsAt: 0.38)),
                     vram: Memory(used: 12_200_000_000, installed: 16 * 1_073_741_824, history: demoHour(endsAt: 0.71)),
-                    agents: 1, diskFreeGB: 731, uptime: 68_640, agentNames: ["shed-cam"]),
+                    agents: 1, diskFreeGB: 731, uptime: 68_640, agentList: [Agent(name: "shed-cam", seconds: 2772 * 60)]),
                 Machine(
                     name: "Garage PC", kind: .desktop, online: false,
                     ram: Memory(used: 29_400_000_000, installed: 32 * 1_073_741_824, history: demoHour(endsAt: 0.86)),

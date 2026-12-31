@@ -26,9 +26,10 @@ Minutes without a reading, such as while the Mac sleeps, leave a gap.
 
 A click on a widget opens a floating panel: a large card for that machine and a small one for each other
 machine. A click on a small card makes it the large one. The numbers change with every reading. Escape or a click anywhere else closes it.
-The large card also has the RAM in use in GB, the free disk space, the uptime and the open agents by name. An agent
+The large card also has the RAM in use in GB, the free disk space, the uptime and the open agents by name, each with the time on its task, such as `42m` or `1.4h`. An agent
 has the name of its Claude Code session, or else that of the folder it works in. Codex in Windows itself shows as
-`codex`, because Windows has no command that names the folder. The names stay in memory and are never saved, so a PC
+`codex`, because Windows has no command that names the folder. The time starts when the session got its name, or else when the session or its process
+started. Hermes has none. The names and times stay in memory and are never saved, so a PC
 that is offline when the app starts has only the count.
 
 A background app with no Dock icon and no menu bar item reads the machines every 5 seconds and saves the
@@ -80,8 +81,8 @@ checkout. Git also ignores a `local/` folder.
 
 The app keeps one SSH connection to each machine open. It sends a script through standard input, for PowerShell on Windows
 and for `sh` on a Mac or Linux. The script reads the machine's memory, GPU memory, free disk space and uptime every 5
-seconds and its processes every 30, and writes nothing there. For the names of the agents it also reads Claude Code's
-session records and the folders that agents work in. The machine sends back only those of agents. On Windows it looks inside the WSL 2 distributions that are running and leaves a stopped one stopped. When WSL
+seconds and its processes every 30, and writes nothing there. For the names of the agents and the time on their tasks it also reads Claude Code's
+session records, the folders that agents work in and when agents started. The machine sends back only those of agents. On Windows it looks inside the WSL 2 distributions that are running and leaves a stopped one stopped. When WSL
 does not answer, the card shows no agent count. The script ends when the
 connection does, and the connection ends when the app does. A machine that gave no sample for 30 seconds
 turns grey and says when it was last seen. The app keeps trying it, and waits at most 60 seconds after

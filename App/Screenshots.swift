@@ -51,7 +51,7 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil, picture: URL? = 
     var offline = pc
     offline.online = false
     offline.agents = 2
-    offline.agentNames = ["shed-cam", "Label the photos"]
+    offline.agentList = [Agent(name: "shed-cam", seconds: 2772 * 60), Agent(name: "Label the photos", seconds: 18 * 60)]
     // Fixed times, so that the same build draws the same pictures. The future one always counts as this week.
     offline.lastSeen = Date(timeIntervalSince1970: 4_000_000_000)
     // A remote PC without its own GPU memory, whose agents could not be counted.
@@ -68,12 +68,12 @@ func saveScreenshots(to folder: URL, of given: Snapshot? = nil, picture: URL? = 
     unread.ram = nil
     var many = laptop, none = laptop
     many.agents = 30
-    many.agentNames = (0..<30).map { laptop.agentNames![$0 % 4] }
+    many.agentList = (0..<30).map { laptop.agentList![$0 % 4] }
     none.agents = 0
-    none.agentNames = []
+    none.agentList = []
     // The app was started while the PC was off.
     var nameless = offline
-    nameless.agentNames = nil
+    nameless.agentList = nil
     var longName = laptop
     longName.name = "Somebody's Extra Long Laptop Name"
     // The user's own picture, as the app keeps it: a file with clear parts.

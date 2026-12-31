@@ -9,6 +9,8 @@ public struct MacFiles: Sendable {
     var folder: @Sendable (_ pid: Int) -> String?
     /// Claude Code's own record of the session with this process.
     var sessionRecord: @Sendable (_ pid: Int) -> Data?
+    /// When a process started.
+    var started: @Sendable (_ pid: Int) -> Date?
 
     public static let real = MacFiles(
         freeDisk: {
@@ -29,6 +31,12 @@ public struct MacFiles: Sendable {
                 values.isRegularFile == true, let size = values.fileSize, size < 65536
             else { return nil }
             return try? Data(contentsOf: file)
+        },
+        started: { pid in
+            var info = proc_bsdinfo()
+            let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+            guard proc_pidinfo(Int32(pid), PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+            return Date(timeIntervalSince1970: TimeInterval(info.pbi_start_tvsec))
         })
 }
 
@@ -57,13 +65,16 @@ struct ThisMac {
             // Finder counts a GB as 1000 MB.
             diskFreeGB: files.freeDisk().map { $0 / 1_000_000_000 },
             uptime: uptime(boot, at: now),
-            agentNames: agents?.map(title))
+            agentList: agents?.map { listed($0, at: now) })
     }
 
-    private func title(_ agent: AgentProcess) -> String {
-        guard let pid = agent.pid else { return agent.program }
+    private func listed(_ agent: AgentProcess, at now: Date) -> Agent {
+        guard let pid = agent.pid else { return Agent(name: agent.program) }
         let record = files.sessionRecord(pid).flatMap { try? JSONDecoder().decode(SessionRecord.self, from: $0) }
-        return agentName(record, folder: files.folder(pid), program: agent.program)
+        let start = record?.since.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) } ?? files.started(pid)
+        return Agent(
+            name: agentName(record, folder: files.folder(pid), program: agent.program),
+            seconds: start.map { Int(now.timeIntervalSince($0)) })
     }
 
     /// Seconds since the start in "{ sec = 1797808721, usec = 751181 } Sun Dec 20 ...", which `uptime` counts from too.

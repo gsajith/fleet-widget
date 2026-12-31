@@ -45,11 +45,23 @@ func openAgents(inProcessList text: String, names: Set<String>, hermes: Set<Int>
     return others + (hermes.isEmpty ? [] : [AgentProcess(pid: nil, program: "Hermes")])
 }
 
-/// The parts of Claude Code's own record of a session that name it. The file is
+/// The parts of Claude Code's own record of a session that name it and tell its age. The file is
 /// `~/.claude/sessions/<process>.json`.
 struct SessionRecord: Decodable {
     var name: String?
     var cwd: String?
+    /// When the session got its current name, else when it started, in milliseconds since 1970.
+    var since: Int?
+
+    private enum CodingKeys: CodingKey { case name, cwd, nameSince, startedAt }
+
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        name = try values.decodeIfPresent(String.self, forKey: .name)
+        cwd = try values.decodeIfPresent(String.self, forKey: .cwd)
+        // A time that is no number costs only itself.
+        since = [CodingKeys.nameSince, .startedAt].lazy.compactMap { try? values.decode(Int.self, forKey: $0) }.first { $0 > 0 }
+    }
 }
 
 /// What the panel lists for a session: its name in Claude Code, else the name of its folder, else the program.

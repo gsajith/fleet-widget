@@ -9,7 +9,7 @@ private func bare(_ count: Int) -> [Machine] { (0..<count).map { Machine(name: "
 private func busy(_ agents: Int, named: Bool = true) -> Machine {
     Machine(
         name: "Shed PC", kind: .desktop, online: true, ram: Memory(used: 1, installed: 2), agents: agents, diskFreeGB: 1, uptime: 60,
-        agentNames: named ? Array(repeating: "shed-cam", count: agents) : nil)
+        agentList: named ? Array(repeating: Agent(name: "shed-cam"), count: agents) : nil)
 }
 
 struct PanelTests {

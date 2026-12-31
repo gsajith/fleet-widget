@@ -1,7 +1,7 @@
 import FleetCore
 import SwiftUI
 
-/// Under the panel's large card, in its text sizes: the figures, then the open agents by name.
+/// Under the panel's large card, in its text sizes: the figures, then the open agents by name, each with the time on its task.
 struct MachineDetails: View {
     let machine: Machine
     /// A longer list scrolls inside this height.
@@ -22,8 +22,8 @@ struct MachineDetails: View {
                 .accessibilityElement(children: .combine)
             }
             if let agents = machine.agents {
-                let lines = machine.agentNames.map { $0.isEmpty ? ["None open"] : $0 } ?? [agents == 0 ? "None open" : "Names not known"]
-                list(lines).padding(.top, machine.figures.isEmpty ? 0 : PanelLayout.detailGap)
+                let none = Agent(name: agents == 0 ? "None open" : "Names not known")
+                list(machine.agentList.map { $0.isEmpty ? [none] : $0 } ?? [none]).padding(.top, machine.figures.isEmpty ? 0 : PanelLayout.detailGap)
             }
         }
         .lineLimit(1)
@@ -35,15 +35,21 @@ struct MachineDetails: View {
 
     private var quiet: Color { scheme.strong.opacity(scheme.quiet) }
 
-    @ViewBuilder private func list(_ lines: [String]) -> some View {
+    @ViewBuilder private func list(_ lines: [Agent]) -> some View {
         let rows = VStack(spacing: 0) {
             ForEach(lines.indices, id: \.self) { index in
                 HStack(spacing: 8) {
                     AgentIcon().foregroundStyle(quiet).accessibilityHidden(true)
-                    Text(lines[index]).font(CardSize.large.label).fontWeight(.medium)
-                    Spacer(minLength: 0)
+                    Text(lines[index].name).font(CardSize.large.label).fontWeight(.medium)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let time = lines[index].timeText, let spoken = lines[index].spokenTime {
+                        // At its full width, so only the name is cut.
+                        Text(time).font(CardSize.large.label).fontWeight(.medium).monospacedDigit().foregroundStyle(quiet)
+                            .fixedSize().accessibilityLabel(spoken)
+                    }
                 }
                 .frame(height: PanelLayout.row)
+                .accessibilityElement(children: .combine)
             }
         }
         if CGFloat(lines.count) * PanelLayout.row <= listHeight {
