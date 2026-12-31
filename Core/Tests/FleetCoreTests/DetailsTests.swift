@@ -65,7 +65,8 @@ func theUptimeCountsWholeMinutes(seconds: Int, text: String) {
 
 @Test(arguments: [
     (0, "0m", "0 minutes"), (119, "1m", "1 minute"), (3599, "59m", "59 minutes"), (3600, "1.0h", "1.0 hours"),
-    (5040, "1.4h", "1.4 hours"), (7199, "1.9h", "1.9 hours"), (166_320, "46.2h", "46.2 hours"), (4_500_000, "1250.0h", "1250.0 hours"),
+    (5040, "1.4h", "1.4 hours"), (7199, "1.9h", "1.9 hours"), (35_999, "9.9h", "9.9 hours"), (36_000, "10h", "10 hours"),
+    (46_799, "12h", "12 hours"), (4_500_000, "1250h", "1250 hours"),
 ] as [(Int, String, String)])
 func theTimeOnATaskIsInMinutesAndThenInHours(seconds: Int, text: String, spoken: String) {
     let agent = Agent(name: "shed-cam", seconds: seconds)
