@@ -82,17 +82,22 @@ struct RemotePC {
         $started.output.Result }
         """#
 
-    /// Adds "<list> <process> <name in Base64>" to `$names` for an agent: the name in Claude Code's own record of the
-    /// session, else that of the folder it works in. Without either it adds nothing, and this Mac shows the program.
+    /// Adds "<list> <process> <seconds> <name in Base64>" to `$names` for an agent: the name in Claude Code's own record of the
+    /// session, else that of the folder it works in. Without either the name stays empty, and this Mac shows the program.
     /// Windows has no command that names the folder of another process, so Codex there gets none.
-    /// `$record` is the text of the record.
+    /// `$record` is the text of the record. The seconds count from when the session got its name, else from its start,
+    /// both in the record, else they are `$age`, those since the process started. Without any they are "-", and without a name too it adds nothing. `$now` is the
+    /// clock of the system the agent runs in, in seconds since 1970.
     private static let addName = #"""
         function Test-Agent($program) { [bool]($agents | Where-Object { $program -eq $_ -or $program -eq "$_.exe" -or $program -eq $_.Substring(0, [Math]::Min(15, $_.Length)) }) }; \#
-        function Add-Name($names, $list, $id, $record, $folder) { try { \#
+        function Add-Name($names, $list, $id, $record, $folder, $now, $age) { try { \#
         $session = if ($record) { try { $record | ConvertFrom-Json } catch { } }; \#
         if (-not $folder) { $folder = $session.cwd }; \#
         $name = if ([string]$session.name -match '\S') { [string]$session.name } else { @([string]$folder -split '[\\/]' | Where-Object { $_ })[-1] }; \#
-        if ($name) { $names.Add("$list $id $([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($name.Substring(0, [Math]::Min(200, $name.Length)))))") } } catch { } }
+        $since = @($session.nameSince, $session.startedAt | Where-Object { $_ -is [long] -and $_ -gt 0 })[0]; \#
+        if ($since) { $age = if ($now) { $now - $since / 1000 } }; \#
+        $age = if ($null -ne $age) { [long][Math]::Floor($age) } else { '-' }; $name = [string]$name; \#
+        if ($name -or $age -ne '-') { $names.Add("$list $id $age $([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($name.Substring(0, [Math]::Min(200, $name.Length)))))") } } catch { } }
         """#
 
     /// Prints "agents", then the processes of Windows and of each running WSL distribution, such as
@@ -105,9 +110,9 @@ struct RemotePC {
     /// runs, and WSL is not asked. A command also keeps a distribution from stopping: WSL stops an idle one
     /// after 15 seconds. That is why the loop comes here only every sixth time, or 30 seconds.
     ///
-    /// Before that line comes "names", such as "names 0 90 cmVjaXBlLWJveA==,1 70 c2hlZC1jYW0=", with the place of the
-    /// list and the process of each agent. In WSL the folders and records come after
-    /// the processes. Each starts with a zero byte, which no folder name can hold, so none can pass for another. The
+    /// Before that line comes "names", such as "names 0 90 2520 cmVjaXBlLWJveA==,1 70 - c2hlZC1jYW0=", with the place of the
+    /// list and the process of each agent, as `addName` writes them. In WSL its clock, the folders and the records come after
+    /// the processes. A process there has its start in hundredths of a second since the system's. Each part starts with a zero byte, which no folder name can hold, so none can pass for another. The
     /// time limits keep a slow read from costing the count.
     ///
     /// In WSL the states Z and X mark a process that has ended, which is no session.
@@ -117,30 +122,33 @@ struct RemotePC {
     /// every other name. The command line stays on the PC.
     private static let writeAgents = #"""
         function Write-Agents { try { \#
-        $all = @(Get-CimInstance Win32_Process); $names = New-Object Collections.Generic.List[string]; $made = @{}; foreach ($one in $all) { $made[$one.ProcessId] = $one.CreationDate }; \#
+        $all = @(Get-CimInstance Win32_Process); $names = New-Object Collections.Generic.List[string]; $made = @{}; $utc = [DateTime]::UtcNow; foreach ($one in $all) { $made[$one.ProcessId] = $one.CreationDate }; \#
         $lists = @(($all | ForEach-Object { \#
         $parent = if ($made[$_.ParentProcessId] -gt $_.CreationDate) { 0 } else { $_.ParentProcessId }; \#
         $name = if ($hermes -and $_.ProcessId -notin $own -and "$($_.Name)`n$($_.CommandLine)".IndexOf($hermes, [StringComparison]::OrdinalIgnoreCase) -ge 0) { ':hermes' } \#
         elseif ($_.ExecutablePath -match '\\AnthropicClaude\\|\\WindowsApps\\Claude_') { 'desktop app' } else { $_.Name -creplace '[^A-Za-z0-9_. -]', '_' }; \#
         if ($name -notin 'desktop app', ':hermes' -and (Test-Agent $_.Name)) { \#
         $file = Get-Item -ErrorAction SilentlyContinue -LiteralPath ([Environment]::GetFolderPath('UserProfile') + "/.claude/sessions/$($_.ProcessId).json"); \#
-        Add-Name $names 0 $_.ProcessId $(if ($file -and $file.Length -lt 64KB) { Get-Content -Raw -Encoding UTF8 -LiteralPath $file.FullName }) }; \#
+        Add-Name $names 0 $_.ProcessId $(if ($file -and $file.Length -lt 64KB) { Get-Content -Raw -Encoding UTF8 -LiteralPath $file.FullName }) '' ($utc - [DateTime]'1970-01-01').TotalSeconds \#
+        $(if ($_.CreationDate) { ($utc - $_.CreationDate.ToUniversalTime()).TotalSeconds }) }; \#
         "$($_.ProcessId) $parent $name" }) -join '/'); \#
         if ($all.Name -match '^vmmem(WSL)?$') { \#
         $until = (Get-Date).AddSeconds(3); \#
         $running = @((Read-Wsl (Start-Wsl '--list --running --quiet') $until) -replace '\0' -split '[\r\n]+' | Where-Object { $_ }); \#
         if (@($running -notmatch '^[\w.][\w.-]*$').Count) { throw 'name' }; \#
-        $started = @($running | ForEach-Object { Start-Wsl "--distribution $_ --exec sh -c `"cat /proc/[0-9]*/stat 2>/dev/null; timeout 1 find /proc/[0-9]*/cwd -maxdepth 0 -printf '\0%p %l' 2>/dev/null; timeout 1 find ~/.claude/sessions -maxdepth 1 -type f -name '[0-9]*.json' -size -64k -printf '\0%f ' -exec cat {} ';' 2>/dev/null; printf '\0end'`"" }); \#
+        $started = @($running | ForEach-Object { Start-Wsl "--distribution $_ --exec sh -c `"cat /proc/[0-9]*/stat 2>/dev/null; printf '\0clock '; date +%s; cat /proc/uptime; timeout 1 find /proc/[0-9]*/cwd -maxdepth 0 -printf '\0%p %l' 2>/dev/null; timeout 1 find ~/.claude/sessions -maxdepth 1 -type f -name '[0-9]*.json' -size -64k -printf '\0%f ' -exec cat {} ';' 2>/dev/null; printf '\0end'`"" }); \#
         $texts = @($started | ForEach-Object { try { Read-Wsl $_ $until } catch { '' } }); \#
         if (@($texts -notmatch 'end\s*$').Count) { throw 'cut off' }; \#
         foreach ($text in $texts) { \#
-        $text, $rest = $text -split '\0'; $folders = @{}; $records = @{}; $list = $lists.Count; \#
+        $text, $rest = $text -split '\0'; $folders = @{}; $records = @{}; $now = $up = $null; $list = $lists.Count; \#
         foreach ($one in $rest) { \#
         if ($one -match '^/proc/([0-9]+)/cwd (?s)(.+)') { $folders[$Matches[1]] = $Matches[2] } \#
+        elseif ($one -match '^clock ([0-9]+)\s+([0-9]+)') { $now = [long]$Matches[1]; $up = [long]$Matches[2] } \#
         elseif ($one -match '^([0-9]+)\.json (?s)(.+)') { $records[$Matches[1]] = $Matches[2] } }; \#
-        $lists += ([regex]::Matches($text, '(?m)^([0-9]+) \((.*)\) [^\sZXx] ([0-9]+) ') | ForEach-Object { \#
+        $lists += ([regex]::Matches($text, '(?m)^([0-9]+) \((.*)\) [^\sZXx] ([0-9]+) (?:(?:\S+ ){17}([0-9]+) )?') | ForEach-Object { \#
         "$($_.Groups[1].Value) $($_.Groups[3].Value) $($_.Groups[2].Value -creplace '[^A-Za-z0-9_. -]', '_')"; \#
-        if (Test-Agent $_.Groups[2].Value) { Add-Name $names $list $_.Groups[1].Value $records[$_.Groups[1].Value] $folders[$_.Groups[1].Value] } }) -join '/' } }; \#
+        if (Test-Agent $_.Groups[2].Value) { Add-Name $names $list $_.Groups[1].Value $records[$_.Groups[1].Value] $folders[$_.Groups[1].Value] $now \#
+        $(if ($up -and $_.Groups[4].Success) { $up - [long]$_.Groups[4].Value / 100 }) } }) -join '/' } }; \#
         $line = 'agents ' + ($lists -join '|'); if ($line.Length -gt 32000) { throw 'long' }; \#
         $called = 'names ' + ($names -join ','); if ($called.Length -gt 20000) { $called = 'names' }; [Console]::Out.WriteLine($called); \#
         [Console]::Out.WriteLine($line) } catch { [Console]::Out.WriteLine('agents') } }
@@ -158,8 +166,8 @@ struct RemotePC {
     private var agents: Int?
     /// Each session of the count, with the place of its list. Nil without a count, and after a restart of the app.
     private var sessions: [(list: Int, agent: AgentProcess)]?
-    /// By place of the list and process.
-    private var names: [String: String] = [:]
+    /// Name and age in seconds, by place of the list and process.
+    private var names: [String: (name: String?, seconds: Int?)] = [:]
     private var ramInUse: Int?
     private var diskFreeGB: Int?
     private var uptime: Int?
@@ -260,7 +268,10 @@ struct RemotePC {
             name: remote.name, kind: kind, online: lastSeen.map { isRecent($0, at: now) } ?? false,
             ram: ram, vram: vram, agents: agents, lastSeen: lastSeen,
             diskFreeGB: diskFreeGB, ramInUse: ramInUse, uptime: uptime, fix: fix,
-            agentNames: sessions?.map { $0.agent.pid.flatMap { [list = $0.list] in names["\(list) \($0)"] } ?? $0.agent.program.replacing(/\.exe$/, with: "") },
+            agentList: sessions?.map { list, agent in
+                let known = agent.pid.flatMap { names["\(list) \($0)"] }
+                return Agent(name: known?.name ?? agent.program.replacing(/\.exe$/, with: ""), seconds: known?.seconds)
+            },
             problem: problem)
     }
 
@@ -319,9 +330,10 @@ struct RemotePC {
     }
 
     /// The names in a line that `writeAgents` describes.
-    private static func names(_ line: String) -> [String: String] {
-        let pairs = line.matches(of: /[ ,]([0-9]+ [0-9]+) ([A-Za-z0-9+\/=]+)/).compactMap { match in
-            Data(base64Encoded: String(match.2)).flatMap { oneLine(String(decoding: $0, as: UTF8.self)) }.map { (String(match.1), $0) }
+    private static func names(_ line: String) -> [String: (name: String?, seconds: Int?)] {
+        let pairs = line.matches(of: /[ ,]([0-9]+ [0-9]+) (-|-?[0-9]{1,12}) ([A-Za-z0-9+\/=]*)/).map { match in
+            let name = Data(base64Encoded: String(match.3)).flatMap { oneLine(String(decoding: $0, as: UTF8.self)) }
+            return (String(match.1), (name: name, seconds: Int(match.2)))
         }
         return Dictionary(pairs) { _, last in last }
     }

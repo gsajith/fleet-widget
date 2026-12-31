@@ -130,7 +130,7 @@ private let powerShell: String? = {
 /// and what `wsl.exe` was asked. With a `hermes` text there are two processes of Hermes, one named like an agent
 /// that started another agent through a shell, and the probe itself holds the text too.
 private func probe(
-    loops: Int = 1, agents: Set<String> = ["claude", "codex"], records: [Int: String] = [:], keepDetails: Bool = false, daysUp: Int = 2, virtualMachine: Bool = true, list: String = "echo Attic", processes: String = "echo '1 (init) S 0 0'; echo '7 (claude) S 1 0'; echo end", hermes: String? = nil
+    loops: Int = 1, agents: Set<String> = ["claude", "codex"], records: [Int: String] = [:], keepDetails: Bool = false, keepNames: Bool = false, daysUp: Int = 2, startedAgo minutes: Int? = nil, virtualMachine: Bool = true, list: String = "echo Attic", processes: String = "echo '1 (init) S 0 0'; echo '7 (claude) S 1 0'; echo end", hermes: String? = nil
 ) throws -> (lines: [(at: TimeInterval, text: String)], asked: [String]) {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -146,8 +146,8 @@ private func probe(
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: wsl.path)
     // The stand-ins replace what reads Windows. The wait is short, and `Get-Process` ends the loop.
     let windows = """
-        $script:left = \(loops); $day = Get-Date '2026-01-01'; \
-        function Row($id, $parent, $name, $path, $age, $line) { [pscustomobject]@{ ProcessId = [uint32]$id; ParentProcessId = [uint32]$parent; Name = $name; ExecutablePath = $path; CreationDate = $day.AddMinutes($age); CommandLine = $line } }; \
+        $script:left = \(loops); $day = Get-Date '2026-01-01'; $first = \(minutes.map { "(Get-Date).AddMinutes(-\($0))" } ?? "$day"); \
+        function Row($id, $parent, $name, $path, $age, $line) { [pscustomobject]@{ ProcessId = [uint32]$id; ParentProcessId = [uint32]$parent; Name = $name; ExecutablePath = $path; CreationDate = $first.AddMinutes($age); CommandLine = $line } }; \
         function Get-CimInstance($class, $Filter) { \
         if ($class -eq 'Win32_OperatingSystem') { [pscustomobject]@{ FreePhysicalMemory = 4194304; TotalVisibleMemorySize = 33000000; SystemDrive = 'D:'; LastBootUpTime = $day; LocalDateTime = $day.AddDays(\(daysUp)).AddSeconds(5.7) } } \
         elseif ($class -eq 'Win32_LogicalDisk') { if ($Filter -eq "DeviceID='D:'") { [pscustomobject]@{ FreeSpace = [uint64]784000000000 } } } \
@@ -183,7 +183,7 @@ private func probe(
     }
     let asked = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
     // RemotePCTests covers the vram line, which is empty here.
-    lines.removeAll { $0.1.hasPrefix("vram") || !keepDetails && details.contains($0.1) || $0.1 == "names " }
+    lines.removeAll { $0.1.hasPrefix("vram") || !keepDetails && details.contains($0.1) || !keepNames && $0.1.hasPrefix("names") }
     return (lines, asked.split(separator: "\n").map(String.init))
 }
 
@@ -206,7 +206,7 @@ struct ProbeTests {
         let list = #"case "$*" in *--running*) printf 'Attic\r\nShed\r\n';; *) printf 'Attic\r\nShed\r\nGarage\r\n';; esac"#
         let result = try probe(list: list)
         #expect(result.asked.first == "--list --running --quiet")
-        let inside = #"--exec sh -c cat /proc/[0-9]*/stat 2>/dev/null; timeout 1 find /proc/[0-9]*/cwd -maxdepth 0 -printf '\0%p %l' 2>/dev/null; timeout 1 find ~/.claude/sessions -maxdepth 1 -type f -name '[0-9]*.json' -size -64k -printf '\0%f ' -exec cat {} ';' 2>/dev/null; printf '\0end'"#
+        let inside = #"--exec sh -c cat /proc/[0-9]*/stat 2>/dev/null; printf '\0clock '; date +%s; cat /proc/uptime; timeout 1 find /proc/[0-9]*/cwd -maxdepth 0 -printf '\0%p %l' 2>/dev/null; timeout 1 find ~/.claude/sessions -maxdepth 1 -type f -name '[0-9]*.json' -size -64k -printf '\0%f ' -exec cat {} ';' 2>/dev/null; printf '\0end'"#
         #expect(Set(result.asked.dropFirst()) == ["--distribution Attic \(inside)", "--distribution Shed \(inside)"])
         #expect(result.asked.count == 3)
     }
@@ -224,22 +224,48 @@ struct ProbeTests {
             printf '\0/proc/7/cwd /home/me/one\0/proc/8/cwd /home/me/recipe box\0/proc/9/cwd /home/me/private'; \
             printf '\0%s' '7.json {"name":"Label the photos","cwd":"/home/me/one"}' '10.json {"cwd":"/home/me/bird-feeder"}'; printf '\0end'
             """#
-        let result = try probe(records: records, processes: inWSL)
+        let result = try probe(records: records, keepNames: true, processes: inWSL)
         let names = try await listed(result)
         #expect(names == ["Fix the \"ö\" / login", "codex", "Label the photos", "recipe box", "bird-feeder"])
         // Nothing of a process that is no agent.
-        #expect(result.lines.first { $0.text.hasPrefix("names") }?.text.split(separator: ",").count == 4)
+        #expect(result.lines.first { $0.text.hasPrefix("names") }?.text.split(separator: ",").count == 5)
+    }
+
+    /// Windows and WSL each count by their own clock. That of WSL is years behind here. In its list of processes
+    /// 8 started 420 seconds before the 93,784 since the start, and the line of 11 is cut short.
+    @Test func theTimeOnATaskIsReadByTheClockOfItsSystem() async throws {
+        let hour = Int(Date.now.timeIntervalSince1970 * 1000) - 5_070_000
+        func stat(_ pid: Int, _ name: String) -> String { "echo '\(pid) (\(name)) S 1 \(Array(repeating: "7", count: 17).joined(separator: " ")) 9336400 8 9'; " }
+        let inWSL = stat(7, "claude") + stat(8, "codex") + stat(9, "claude") + stat(10, "claude") + #"""
+            echo '11 (codex) S 1 0'; printf '\0clock 1000010000\n93784.52 1000.00\n'; \
+            printf '\0%s' '7.json {"nameSince":1000009000500,"startedAt":1000000000000}' '9.json {"nameSince":"x","startedAt":1000004960000}' '10.json {"nameSince":1000099999000}'; printf '\0end'
+            """#
+        func times(_ record: String, _ processes: String) async throws -> [String?]? {
+            try await machines([try probe(records: [20: record], keepNames: true, processes: processes).lines.map(\.text)]).last?.agentList?.map(\.timeText)
+        }
+        let all = try await times(#"{"nameSince":\#(hour),"startedAt":1000}"#, inWSL)
+        #expect(all?.first == "1.4h")
+        #expect(all?.suffix(5) == ["16m", "7m", "1.4h", nil, nil])
+        #expect(try await times(#"{"nameSince":null,"startedAt":\#(hour)}"#, inWSL)?.first == "1.4h")
+        // Without a clock only the time of the process is left out, and the name and the count stay.
+        #expect(try await times("{}", inWSL.replacing("1000010000", with: ""))?.suffix(5) == [nil, nil, nil, nil, nil])
+    }
+
+    /// Process 21, Codex on Windows, has no record.
+    @Test func anAgentWithoutARecordCountsFromTheStartOfItsProcess() async throws {
+        let result = try probe(keepNames: true, startedAgo: 95, virtualMachine: false)
+        #expect(try await machines([result.lines.map(\.text)]).last?.agentList?.map(\.timeText) == ["1.4h", "1.5h"])
     }
 
     /// What is wrong with a record or the reads after the processes costs a name and not the count.
     @Test func aBrokenRecordCostsTheNameAndNotTheCount() async throws {
-        let result = try probe(records: [20: "{\"name\":"], processes: #"echo '7 (claude) S 1 0'; printf '\0%s\n' '7.json [1,' 'x' '99 (claude) S 1 0' end"#)
+        let result = try probe(records: [20: "{\"name\":"], keepNames: true, processes: #"echo '7 (claude) S 1 0'; printf '\0%s\n' '7.json [1,' 'x' '99 (claude) S 1 0' end"#)
         #expect(try await listed(result) == ["claude", "codex", "claude"])
     }
 
     @Test func aFolderAtTheTopHasItsNameToo() async throws {
         let inWSL = #"echo '7 (codex) S 1 0'; printf '\0/proc/7/cwd /workspace\0end'"#
-        #expect(try await listed(try probe(records: [20: #"{"cwd":"D:"}"#], processes: inWSL)) == ["D:", "codex", "workspace"])
+        #expect(try await listed(try probe(records: [20: #"{"cwd":"D:"}"#], keepNames: true, processes: inWSL)) == ["D:", "codex", "workspace"])
     }
 
     /// A line break in a folder's name starts no record or folder of another process.
@@ -248,8 +274,8 @@ struct ProbeTests {
             echo '7 (codex) S 1 0'; echo '8 (codex) S 1 0'; \
             printf '\0/proc/7/cwd /home/me/x\n8.json {"name":"forged"}\n/proc/8/cwd /home/me/forged\0/proc/8/cwd /home/me/recipe-box\0end'
             """#
-        #expect(try await listed(try probe(processes: inWSL))?.last == "recipe-box")
-        #expect(try await listed(try probe(processes: inWSL.replacing(#"\0/proc/8/cwd /home/me/recipe-box"#, with: "")))?.last == "codex")
+        #expect(try await listed(try probe(keepNames: true, processes: inWSL))?.last == "recipe-box")
+        #expect(try await listed(try probe(keepNames: true, processes: inWSL.replacing(#"\0/proc/8/cwd /home/me/recipe-box"#, with: "")))?.last == "codex")
     }
 
     /// The program names go in as data. A curly quote ends a string in PowerShell too.

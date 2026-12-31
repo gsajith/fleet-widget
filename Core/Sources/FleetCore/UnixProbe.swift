@@ -84,8 +84,9 @@ private let linuxFigures = #"""
 /// be read.
 ///
 /// `find_agents` prints that list, a "|" and the agents to name. Those of other users count and get no name, and the naming ends
-/// after 10 seconds, so nobody can delay a sample until the app takes the machine for offline. `read_record` prints the name and the folder in Claude
-/// Code's record, a line each, and nothing when the record is broken. Both work on bytes. A character is several in UTF-8,
+/// after 10 seconds, so nobody can delay a sample until the app takes the machine for offline. `read_record` prints the seconds since the session got
+/// its name, else since it started, then the name and the folder in Claude Code's record, a line each, and nothing when the record is broken.
+/// Without a time there `age_of` gives the seconds since the process started. Both programs work on bytes. A character is several in UTF-8,
 /// and all but the first of them go before the others are replaced, which gives one "_" as on Windows.
 private let agentLines = #"""
     find_agents='
@@ -160,16 +161,31 @@ private let agentLines = #"""
           if (c == "{" || c == "[") depth++
           else if (c == "}" || c == "]") depth--
           else if (c == "\"") { word = string(); if (depth == 1 && key != "") found[key] = word }
-          else if (depth == 1 && c == ":") key = word
+          else if (depth == 1 && c == ":") { key = word; number[key] = "" }
           else if (depth == 1 && c == ",") key = ""
+          else if (depth == 1 && key != "" && c != " ") number[key] = number[key] c
         }
-        if (depth == 0) { print found["name"]; print found["cwd"] }
+        if (depth != 0) exit
+        since = number["nameSince"]
+        if (since !~ /^[1-9][0-9]*$/) since = number["startedAt"]
+        if (since ~ /^[1-9][0-9]*$/ && length(since) < 16 && now > 0) printf "%.0f", now - since / 1000
+        print ""; print found["name"]; print found["cwd"]
       }'
-    name_of() {
+    age_of() {
+      ps -o etime= -p "$1" | awk '/^ *[0-9:-]+ *$/ {
+        last = split($1, part, /[-:]/)
+        if (last > 1) printf "%.0f", part[last] + 60 * part[last - 1] + 3600 * part[last - 2] + 86400 * part[last - 3]
+      }'
+    }
+    describe() {
       record=$HOME/.claude/sessions/$1.json
-      name= cwd=
+      age= name= cwd=
       if [ -f "$record" ] && [ "$(wc -c < "$record")" -lt 65536 ]; then
-        cwd=$(awk "$read_record" < "$record")
+        cwd=$(awk -v now="$(date +%s)" "$read_record" < "$record")
+        age=${cwd%%
+    *}
+        cwd=${cwd#"$age"}
+        cwd=${cwd#?}
         name=${cwd%%
     *}
         cwd=${cwd#"$name"}
@@ -180,7 +196,8 @@ private let agentLines = #"""
         name=${name:-$cwd}
         name=${name##*/};;
       esac
-      printf %s "$name"
+      age=${age:-$(age_of "$1")}
+      printf '%s %s' "${age:--}" "$(printf %s "$name" | head -c 800 | base64 | tr -d '\n')"
     }
     list_agents() {
       list=$({
@@ -191,8 +208,8 @@ private let agentLines = #"""
       end=$(($(date +%s) + 10))
       for pid in ${list#*|}; do
         [ "$(date +%s)" -lt $end ] || break
-        name=$(name_of "$pid" | head -c 800 | base64 | tr -d '\n')
-        [ -z "$name" ] || names="$names,0 $pid $name"
+        about=$(describe "$pid")
+        [ "$about" = '- ' ] || names="$names,0 $pid $about"
       done
       [ ${#names} -le 20000 ] || names=
       printf 'names %s\nagents %s\n' "${names#,}" "${list%%|*}"

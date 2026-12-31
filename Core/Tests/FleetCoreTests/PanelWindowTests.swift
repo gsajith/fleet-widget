@@ -111,7 +111,7 @@ func aRightClickOnEveryCardOffersOpenAtLoginAndQuit(card: String) async throws {
     var machines = snapshot().machines
     for index in 0..<2 {
         machines[index].agents = 30
-        machines[index].agentNames = (0..<30).map { "\(machines[index].name) agent \($0)" }
+        machines[index].agentList = (0..<30).map { Agent(name: "\(machines[index].name) agent \($0)", seconds: $0 == 7 ? nil : 84 * 60) }
         machines[index].diskFreeGB = 412
     }
     off.panel.snapshot = Snapshot(takenAt: Date(timeIntervalSince1970: 0), machines: machines)
@@ -121,4 +121,6 @@ func aRightClickOnEveryCardOffersOpenAtLoginAndQuit(card: String) async throws {
     #expect(labels.contains { $0.contains("Disk free") && $0.contains("412 GB") })
     #expect(labels.count { $0.hasPrefix("Shed PC agent") } == 30)
     #expect(labels.count { $0.hasPrefix("Attic Laptop agent") } == 0)
+    // Its time is read with the name, and one without a time has only the name.
+    #expect(labels.contains("Shed PC agent 6, 1.4 hours") && labels.contains("Shed PC agent 7"))
 }

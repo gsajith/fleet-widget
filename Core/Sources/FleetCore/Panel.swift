@@ -77,7 +77,7 @@ public struct PanelLayout: Sendable {
     private static func listHeight(of machine: Machine, room: CGFloat) -> CGFloat {
         guard let agents = machine.agents else { return 0 }
         // Without an agent or without their names, one line says so.
-        let rows = max(machine.agentNames == nil ? 1 : agents, 1)
+        let rows = max(machine.agentList == nil ? 1 : agents, 1)
         let wanted = rows > mostRows ? (CGFloat(mostRows) + 0.5) * row : CGFloat(rows) * row
         return max(min(wanted, room - large.height - figuresHeight(of: machine) - margin), row)
     }

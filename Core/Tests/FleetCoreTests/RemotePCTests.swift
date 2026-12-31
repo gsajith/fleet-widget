@@ -281,14 +281,14 @@ func withoutGPUMemoryTheFigureIsAbsentAndRAMStays(line: String) async throws {
 }
 
 /// Free bytes, seconds and names of an agent, in the lines after the RAM.
-private let detailLines = "\(ramLine)\ndisk 784000000000\nup 73440\nnames 0 20 c2hlZC1jYW0=\nagents 4 0 System/20 4 claude.exe/21 4 codex.exe"
+private let detailLines = "\(ramLine)\ndisk 784000000000\nup 73440\nnames 0 20 2520 c2hlZC1jYW0=\nagents 4 0 System/20 4 claude.exe/21 4 codex.exe"
 private let ramLine = "ram 4194304 33000000 34359738368"
 
 @Test func anOfflinePCKeepsItsDetailsAndARestartLosesOnlyTheNames() async throws {
     let first = await run(PCRunner(clock: FakeClock(until: 60), line: detailLines) { $0 <= 20 })
     let offline = try #require(first[60]?.machines[1])
     #expect(!offline.online && offline.lastSeen == FakeClock.start + 20)
-    #expect(offline.agents == 2 && offline.agentNames == ["shed-cam", "codex"])
+    #expect(offline.agents == 2 && offline.agentList == [Agent(name: "shed-cam", seconds: 2520), Agent(name: "codex")])
     // 33,000,000 KB usable and 4 GB free: what Task Manager calls in use, without the memory the hardware reserves.
     let texts = ["27.5 of 32 GB", "730 GB", "20h 24m"]
     #expect([offline.ramText, offline.diskText, offline.uptimeText] == texts)
@@ -305,7 +305,7 @@ func aDetailThatCannotBeReadIsLeftOut(lines: String) async {
     #expect(machine?.online == true && machine?.diskText == nil && machine?.uptimeText == nil)
 }
 
-@Test(arguments: ["names", "names 0 20", "names 0 20 ====", "names x", "names 1 20 c2hlZC1jYW0="])
+@Test(arguments: ["names", "names 0 20", "names 0 20 - ====", "names 0 20 - ", "names x", "names 1 20 - c2hlZC1jYW0="])
 func aNameThatCannotBeReadLeavesTheProgram(line: String) async {
     let machine = await pcAfterOneSample("\(ramLine)\n\(line)\nagents 4 0 System/20 4 claude.exe")
     #expect(machine?.agents == 1 && machine?.agentNames == ["claude"])
@@ -313,6 +313,17 @@ func aNameThatCannotBeReadLeavesTheProgram(line: String) async {
 
 /// Windows and each distribution have process numbers of their own.
 @Test func aProcessNumberUsedTwiceKeepsItsOwnName() async {
-    let machine = await pcAfterOneSample("\(ramLine)\nnames 0 20 c2hlZC1jYW0=,1 20 cmVjaXBlLWJveA==\nagents 4 0 System/20 4 claude.exe|1 0 init/20 1 codex")
-    #expect(machine?.agentNames == ["shed-cam", "recipe-box"])
+    let machine = await pcAfterOneSample("\(ramLine)\nnames 0 20 60 c2hlZC1jYW0=,1 20 7200 cmVjaXBlLWJveA==\nagents 4 0 System/20 4 claude.exe|1 0 init/20 1 codex")
+    #expect(machine?.agentList == [Agent(name: "shed-cam", seconds: 60), Agent(name: "recipe-box", seconds: 7200)])
+}
+
+/// The machine's own clock counted the seconds, so the made-up time of this Mac plays no part.
+@Test(arguments: [
+    ("0 20 5040 ", Agent(name: "claude", seconds: 5040)), ("0 20 - c2hlZC1jYW0=", Agent(name: "shed-cam")),
+    ("0 20 -5 c2hlZC1jYW0=", Agent(name: "shed-cam", seconds: 0)), ("0 20 -5000 c2hlZC1jYW0=", Agent(name: "shed-cam")),
+    ("0 20 1.5 c2hlZC1jYW0=", Agent(name: "claude")), ("0 20 9999999999999999999999 c2hlZC1jYW0=", Agent(name: "claude")),
+])
+func theTimeOfAnAgentIsReadApartFromItsName(entry: String, agent: Agent) async {
+    let machine = await pcAfterOneSample("\(ramLine)\nnames \(entry)\nagents 4 0 System/20 4 claude.exe")
+    #expect(machine?.agentList == [agent])
 }

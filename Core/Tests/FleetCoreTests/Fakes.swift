@@ -41,3 +41,8 @@ final class FakeClock: CollectorClock {
     /// Makes a command take time.
     func advance(by seconds: TimeInterval) { elapsed.withLock { $0 += seconds } }
 }
+
+extension Machine {
+    /// The panel's list of agents, without their times.
+    var agentNames: [String]? { agentList?.map(\.name) }
+}

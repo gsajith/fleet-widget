@@ -251,9 +251,9 @@ func everyLoginShellAnswersTheQuestionAndStartsTheProbe(shell: String) async thr
 }
 
 @Test func theLinesOfAMacAreCountedAsAMacDoes() async throws {
-    let sample = "kind laptop\nram 4194304 16777216 17179869184\nvram\ndisk 412999999999\nup 3700\nnames 0 20 c2hlZC1jYW0=\nagents 1 0 launchd/20 1 claude"
+    let sample = "kind laptop\nram 4194304 16777216 17179869184\nvram\ndisk 412999999999\nup 3700\nnames 0 20 60 c2hlZC1jYW0=\nagents 1 0 launchd/20 1 claude"
     let mac = try #require(try await run(Remote(until: 10, sample: sample) { _ in .macOS })[10])
-    #expect(mac.kind == .laptop && mac.vram == nil && mac.agentNames == ["shed-cam"])
+    #expect(mac.kind == .laptop && mac.vram == nil && mac.agentList == [Agent(name: "shed-cam", seconds: 60)])
     #expect([mac.ramText, mac.diskText, mac.uptimeText] == ["12.0 of 16 GB", "412 GB", "1h 1m"])
     let linux = try #require(try await run(Remote(until: 10, sample: sample) { _ in .linux })[10])
     #expect(linux.diskText == "384 GB")
