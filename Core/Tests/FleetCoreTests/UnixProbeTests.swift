@@ -228,7 +228,7 @@ func theTimeOnATaskIsReadByTheClockOfItsMachine(shell: String, system: RemoteSys
     for (pid, record) in records { files[".claude/sessions/\(pid).json"] = record }
     let result = try await machine(try probe(system, shell: shell, files: files), system)
     // The name's start, then four without a record: minutes, hours, days and no reading.
-    #expect(result.agentList?.map(\.timeText) == ["16m", "7m", "2.7h", "46.2h", nil, "1.4h", "1.4h", "59m", "59m", nil])
+    #expect(result.agentList?.map(\.timeText) == ["16m", "7m", "2.7h", "46h", nil, "1.4h", "1.4h", "59m", "59m", nil])
     #expect(result.agentNames?.first == "a" && result.agentNames?[5] == "b")
 }
 

@@ -78,7 +78,8 @@ public struct Agent: Equatable, Sendable {
         self.seconds = seconds.flatMap { $0 < -60 ? nil : max($0, 0) }
     }
 
-    /// Such as "42m", and from an hour on "1.4h". Rounded down, so "1.0h" starts at 60 minutes.
+    /// Such as "42m", and from an hour on "1.4h". From 10 hours on the hours are whole, such as "12h".
+    /// Rounded down, so "1.0h" starts at 60 minutes and "10h" at 600.
     public var timeText: String? { time.map { $0.hours.map { "\($0)h" } ?? "\($0.minutes)m" } }
 
     /// The same for VoiceOver, such as "42 minutes".
@@ -90,8 +91,9 @@ public struct Agent: Equatable, Sendable {
     private var time: (minutes: Int, hours: String?)? {
         seconds.map { seconds in
             let minutes = seconds / 60
-            // Six minutes are a tenth of an hour.
-            let hours = (Double(minutes / 6) / 10).formatted(.number.precision(.fractionLength(1)).grouping(.never))
+            // Six minutes are a tenth of an hour. The division to whole tenths or hours rounds down.
+            let value = minutes < 600 ? Double(minutes / 6) / 10 : Double(minutes / 60)
+            let hours = value.formatted(.number.precision(.fractionLength(minutes < 600 ? 1 : 0)).grouping(.never))
             return (minutes, minutes < 60 ? nil : hours)
         }
     }
