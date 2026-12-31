@@ -248,7 +248,9 @@ struct ProbeTests {
         #expect(all?.suffix(5) == ["16m", "7m", "1.4h", nil, nil])
         #expect(try await times(#"{"nameSince":null,"startedAt":\#(hour)}"#, inWSL)?.first == "1.4h")
         // Without a clock only the time of the process is left out, and the name and the count stay.
-        #expect(try await times("{}", inWSL.replacing("1000010000", with: ""))?.suffix(5) == [nil, nil, nil, nil, nil])
+        for clock in ["", "99999999999999999999"] {
+            #expect(try await times("{}", inWSL.replacing("1000010000", with: clock))?.suffix(5) == [nil, nil, nil, nil, nil])
+        }
     }
 
     /// Process 21, Codex on Windows, has no record.

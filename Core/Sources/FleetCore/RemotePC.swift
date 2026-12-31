@@ -143,9 +143,9 @@ struct RemotePC {
         $text, $rest = $text -split '\0'; $folders = @{}; $records = @{}; $now = $up = $null; $list = $lists.Count; \#
         foreach ($one in $rest) { \#
         if ($one -match '^/proc/([0-9]+)/cwd (?s)(.+)') { $folders[$Matches[1]] = $Matches[2] } \#
-        elseif ($one -match '^clock ([0-9]+)\s+([0-9]+)') { $now = [long]$Matches[1]; $up = [long]$Matches[2] } \#
+        elseif ($one -match '^clock ([0-9]{1,12})\s+([0-9]{1,12})[.\s]') { $now = [long]$Matches[1]; $up = [long]$Matches[2] } \#
         elseif ($one -match '^([0-9]+)\.json (?s)(.+)') { $records[$Matches[1]] = $Matches[2] } }; \#
-        $lists += ([regex]::Matches($text, '(?m)^([0-9]+) \((.*)\) [^\sZXx] ([0-9]+) (?:(?:\S+ ){17}([0-9]+) )?') | ForEach-Object { \#
+        $lists += ([regex]::Matches($text, '(?m)^([0-9]+) \((.*)\) [^\sZXx] ([0-9]+) (?:(?:\S+ ){17}([0-9]{1,15}) )?') | ForEach-Object { \#
         "$($_.Groups[1].Value) $($_.Groups[3].Value) $($_.Groups[2].Value -creplace '[^A-Za-z0-9_. -]', '_')"; \#
         if (Test-Agent $_.Groups[2].Value) { Add-Name $names $list $_.Groups[1].Value $records[$_.Groups[1].Value] $folders[$_.Groups[1].Value] $now \#
         $(if ($up -and $_.Groups[4].Success) { $up - [long]$_.Groups[4].Value / 100 }) } }) -join '/' } }; \#
