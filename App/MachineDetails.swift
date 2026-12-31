@@ -41,7 +41,7 @@ struct MachineDetails: View {
                 HStack(spacing: 8) {
                     AgentIcon().foregroundStyle(quiet).accessibilityHidden(true)
                     Text(lines[index].name).font(CardSize.large.label).fontWeight(.medium)
-                    Spacer(minLength: 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     if let time = lines[index].timeText, let spoken = lines[index].spokenTime {
                         // At its full width, so only the name is cut.
                         Text(time).font(CardSize.large.label).fontWeight(.medium).monospacedDigit().foregroundStyle(quiet)
